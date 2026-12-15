@@ -1,0 +1,71 @@
+:root {
+  /* Editorial Atelier Color System (High-Craft Light Mode) */
+  --bg-canvas: #faf9f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f3f1ec;
+  --bg-elevated: #ffffff;
+  --bg-overlay: rgba(20, 20, 19, 0.48);
+  --bg-code: #18181b;
+
+  /* Typography & Ink Hierarchy (WCAG AA/AAA Verified) */
+  --text-primary: #141413;
+  --text-secondary: #52514e;
+  --text-muted: #76746f;
+  --text-on-accent: #ffffff;
+
+  /* Brand & Interactive Accents */
+  --accent-primary: #141413;
+  --accent-hover: #2c2b29;
+  --accent-warm: #856338;
+  --accent-warm-subtle: #f5efe6;
+
+  /* Semantic Status Colors */
+  --status-ok: #15803d;
+  --status-ok-bg: #ecfdf3;
+  --status-warn: #b45309;
+  --status-warn-bg: #fffbeb;
+  --status-err: #b91c1c;
+  --status-err-bg: #fef2f2;
+
+  /* Borders & Hairlines */
+  --border-hairline: #e6e4dd;
+  --border-strong: #c8c5bc;
+  --focus-ring: #141413;
+
+  /* Typography Families */
+  --font-display: 'Playfair Display', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  /* Border Radii */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  /* Shadows */
+  --shadow-xs: 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-sm: 0 4px 12px rgba(20, 20, 19, 0.06);
+  --shadow-md: 0 12px 28px rgba(20, 20, 19, 0.1);
+  --shadow-lg: 0 20px 44px rgba(20, 20, 19, 0.16);
+
+  /* Layout Constraints */
+  --container-max: 1280px;
+  --header-height: 72px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --transition-fast: 150ms var(--ease-out);
+  --transition-normal: 240ms var(--ease-out);
+}

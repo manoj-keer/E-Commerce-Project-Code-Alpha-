@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Inspect product specifications, real-time stock availability, and add items to your cart or wishlist on the CodeAlpha E-Commerce Platform."
+    />
+    <title>Product Details — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="product-detail">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Product Specification</span>
+        <span>Live Stock Verification · Authoritative Server Pricing</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container">
+      <!-- Breadcrumb Navigation -->
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <a href="/pages/products.html">Products</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <a id="pdp-breadcrumb-category" href="/pages/products.html">Category</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span id="pdp-breadcrumb-product" aria-current="page">Product</span>
+      </nav>
+
+      <!-- Dynamic Product Details Mount -->
+      <div id="product-detail-mount" aria-live="polite"></div>
+
+      <!-- Related Products Section -->
+      <section class="page-section" aria-labelledby="related-products-heading">
+        <div class="section-header">
+          <div>
+            <span class="section-eyebrow">Same Department</span>
+            <h2 id="related-products-heading" class="section-title">
+              Related Products
+            </h2>
+          </div>
+          <a href="/pages/products.html" class="btn-secondary btn-sm">
+            View Full Catalog →
+          </a>
+        </div>
+        <div
+          id="related-products-grid"
+          class="products-grid"
+          aria-live="polite"
+        ></div>
+      </section>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

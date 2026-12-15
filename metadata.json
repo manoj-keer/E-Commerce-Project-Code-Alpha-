@@ -1,0 +1,6 @@
+{
+  "name": "CodeAlpha E-Commerce Platform",
+  "description": "Production-grade Full-Stack E-Commerce Platform built with Vanilla ES6+, Node.js, Express.js, and PostgreSQL (Neon).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,782 @@
+import { FRONTEND_CONFIG } from '../config/env.js';
+import {
+  getCurrentUser,
+  hydrateAuthSession,
+  loginCustomer,
+  logoutCustomer,
+  registerCustomer,
+  subscribeAuthState
+} from '../services/auth.service.js';
+import {
+  getStorefrontCounts,
+  resetStorefrontCounts,
+  subscribeStorefrontCounts,
+  syncCartAndWishlistCounts
+} from '../services/cart-wishlist.service.js';
+import { fetchCategories } from '../services/catalog.service.js';
+import { clearChildren, createElement } from '../utils/dom.js';
+import { validateAuthFormInput } from '../utils/validators.js';
+import { showToast } from './toast.js';
+
+let authModalBackdrop = null;
+let previousFocusedElement = null;
+
+/**
+ * Opens an accessible Customer Sign-In / Registration dialog with keyboard `Escape`
+ * handling and focus management so customers can authenticate with real `HttpOnly`
+ * cookies directly from any storefront page.
+ *
+ * @param {string} [promptNote='']
+ */
+export function openAuthModal(promptNote = '') {
+  previousFocusedElement = document.activeElement;
+
+  if (authModalBackdrop && document.body.contains(authModalBackdrop)) {
+    document.body.removeChild(authModalBackdrop);
+  }
+
+  let mode = 'login'; // 'login' | 'register'
+
+  const modalTitle = createElement('h2', {
+    className: 'modal-title',
+    text: 'Customer Sign In',
+    attrs: { id: 'auth-modal-heading' }
+  });
+
+  const closeBtn = createElement('button', {
+    className: 'btn-ghost btn-sm',
+    text: 'Close ×',
+    attrs: {
+      type: 'button',
+      'aria-label': 'Close authentication dialog'
+    }
+  });
+
+  const noteEl = promptNote
+    ? createElement('p', {
+        className: 'state-message',
+        text: promptNote
+      })
+    : null;
+
+  const fullNameInput = createElement('input', {
+    className: 'form-input',
+    attrs: {
+      id: 'auth-fullname-input',
+      type: 'text',
+      autocomplete: 'name',
+      placeholder: 'Jane Doe'
+    }
+  });
+
+  const fullNameField = createElement('div', {
+    className: 'form-field hidden',
+    children: [
+      createElement('label', {
+        className: 'form-label',
+        text: 'Full Name',
+        attrs: { for: 'auth-fullname-input' }
+      }),
+      fullNameInput
+    ]
+  });
+
+  const emailInput = createElement('input', {
+    className: 'form-input',
+    attrs: {
+      id: 'auth-email-input',
+      type: 'email',
+      required: true,
+      autocomplete: 'email',
+      placeholder: 'you@example.com'
+    }
+  });
+
+  const passwordInput = createElement('input', {
+    className: 'form-input',
+    attrs: {
+      id: 'auth-password-input',
+      type: 'password',
+      required: true,
+      autocomplete: 'current-password',
+      placeholder: 'At least 8 characters'
+    }
+  });
+
+  const errorMsgEl = createElement('p', {
+    className: 'form-error-msg hidden',
+    attrs: { role: 'alert' }
+  });
+
+  const submitBtn = createElement('button', {
+    className: 'btn-primary',
+    text: 'Sign In',
+    attrs: { type: 'submit' }
+  });
+
+  const toggleModeBtn = createElement('button', {
+    className: 'btn-ghost btn-sm',
+    text: 'Need an account? Create one',
+    attrs: { type: 'button' }
+  });
+
+  toggleModeBtn.addEventListener('click', () => {
+    mode = mode === 'login' ? 'register' : 'login';
+    errorMsgEl.classList.add('hidden');
+    if (mode === 'register') {
+      modalTitle.textContent = 'Create Customer Account';
+      fullNameField.classList.remove('hidden');
+      submitBtn.textContent = 'Create Account';
+      toggleModeBtn.textContent = 'Already have an account? Sign in';
+    } else {
+      modalTitle.textContent = 'Customer Sign In';
+      fullNameField.classList.add('hidden');
+      submitBtn.textContent = 'Sign In';
+      toggleModeBtn.textContent = 'Need an account? Create one';
+    }
+  });
+
+  const form = createElement('form', {
+    className: 'form-stack',
+    attrs: { novalidate: true },
+    children: [
+      noteEl,
+      fullNameField,
+      createElement('div', {
+        className: 'form-field',
+        children: [
+          createElement('label', {
+            className: 'form-label',
+            text: 'Email Address',
+            attrs: { for: 'auth-email-input' }
+          }),
+          emailInput
+        ]
+      }),
+      createElement('div', {
+        className: 'form-field',
+        children: [
+          createElement('label', {
+            className: 'form-label',
+            text: 'Password',
+            attrs: { for: 'auth-password-input' }
+          }),
+          passwordInput
+        ]
+      }),
+      errorMsgEl,
+      submitBtn,
+      toggleModeBtn
+    ]
+  });
+
+  function closeModal() {
+    document.removeEventListener('keydown', onKeyDown);
+    if (authModalBackdrop && authModalBackdrop.parentNode) {
+      authModalBackdrop.parentNode.removeChild(authModalBackdrop);
+    }
+    authModalBackdrop = null;
+    if (previousFocusedElement && typeof previousFocusedElement.focus === 'function') {
+      previousFocusedElement.focus();
+    }
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape') {
+      closeModal();
+    }
+  }
+
+  closeBtn.addEventListener('click', closeModal);
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (submitBtn.disabled) return;
+
+    errorMsgEl.classList.add('hidden');
+    const validation = validateAuthFormInput({
+      mode,
+      fullName: fullNameInput.value,
+      email: emailInput.value,
+      password: passwordInput.value
+    });
+
+    if (!validation.valid) {
+      errorMsgEl.textContent = validation.error;
+      errorMsgEl.classList.remove('hidden');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    const prevLabel = submitBtn.textContent;
+    submitBtn.textContent = mode === 'register' ? 'Creating...' : 'Signing in...';
+
+    try {
+      const user =
+        mode === 'register'
+          ? await registerCustomer({
+              fullName: fullNameInput.value.trim(),
+              email: emailInput.value.trim(),
+              password: passwordInput.value
+            })
+          : await loginCustomer({
+              email: emailInput.value.trim(),
+              password: passwordInput.value
+            });
+
+      await syncCartAndWishlistCounts();
+      closeModal();
+      showToast({
+        title: mode === 'register' ? 'Account Created' : 'Signed In',
+        message: `Welcome, ${user?.fullName || user?.email || 'Customer'}!`,
+        type: 'success'
+      });
+    } catch (err) {
+      errorMsgEl.textContent =
+        err?.message || 'Authentication failed. Please check your credentials.';
+      errorMsgEl.classList.remove('hidden');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = prevLabel;
+    }
+  });
+
+  const panel = createElement('div', {
+    className: 'modal-panel',
+    attrs: {
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'auth-modal-heading'
+    },
+    children: [
+      createElement('div', {
+        className: 'modal-header',
+        children: [modalTitle, closeBtn]
+      }),
+      form
+    ]
+  });
+
+  authModalBackdrop = createElement('div', {
+    className: 'modal-backdrop',
+    children: [panel]
+  });
+
+  authModalBackdrop.addEventListener('click', (e) => {
+    if (e.target === authModalBackdrop) {
+      closeModal();
+    }
+  });
+
+  document.addEventListener('keydown', onKeyDown);
+  document.body.appendChild(authModalBackdrop);
+  emailInput.focus();
+}
+
+/**
+ * Renders the shared responsive Header, Category Navigation Bar, and Editorial Footer,
+ * and hydrates authentication, category navigation, and cart/wishlist indicators.
+ *
+ * @param {object} [options={}]
+ * @param {'home' | 'catalog' | 'product-detail'} [options.activePage='home']
+ * @param {string} [options.activeCategorySlug='']
+ * @param {string} [options.initialSearchQuery='']
+ * @param {function(string): void} [options.onSearchSubmit]
+ */
+export async function initSharedLayout(options = {}) {
+  const headerMount = document.getElementById('site-header');
+  const footerMount = document.getElementById('site-footer');
+
+  const activePage = options.activePage || 'home';
+  let activeCategorySlug = options.activeCategorySlug || '';
+
+  if (headerMount) {
+    clearChildren(headerMount);
+
+    // 1. Brand Area
+    const brandArea = createElement('div', {
+      className: 'brand-area',
+      children: [
+        createElement('a', {
+          className: 'brand-wordmark',
+          text: FRONTEND_CONFIG.brandName,
+          attrs: { href: '/' }
+        }),
+        createElement('span', {
+          className: 'brand-tagline',
+          text: FRONTEND_CONFIG.brandTagline
+        })
+      ]
+    });
+
+    // 2. Primary Navigation
+    const primaryNav = createElement('nav', {
+      className: 'primary-nav',
+      attrs: { 'aria-label': 'Primary Navigation' },
+      children: [
+        createElement('a', {
+          className: 'nav-link',
+          text: 'Storefront',
+          attrs: {
+            href: '/',
+            'aria-current': activePage === 'home' ? 'page' : null
+          }
+        }),
+        createElement('a', {
+          className: 'nav-link',
+          text: 'All Products',
+          attrs: {
+            href: '/pages/products.html',
+            'aria-current':
+              activePage === 'catalog' && !activeCategorySlug ? 'page' : null
+          }
+        }),
+        createElement('a', {
+          className: 'nav-link',
+          text: 'Featured',
+          attrs: {
+            href: '/pages/products.html?featured=true'
+          }
+        }),
+        createElement('a', {
+          className: 'nav-link',
+          text: 'In Stock',
+          attrs: {
+            href: '/pages/products.html?inStock=true'
+          }
+        })
+      ]
+    });
+
+    // 3. Header Search Form
+    const searchInput = createElement('input', {
+      className: 'header-search-input',
+      attrs: {
+        type: 'search',
+        id: 'global-header-search-input',
+        name: 'q',
+        placeholder: 'Search products or SKU...',
+        'aria-label': 'Search catalog products',
+        value: options.initialSearchQuery || ''
+      }
+    });
+
+    const searchForm = createElement('form', {
+      className: 'header-search-form',
+      attrs: {
+        role: 'search',
+        action: '/pages/products.html',
+        method: 'GET'
+      },
+      children: [
+        createElement('label', {
+          className: 'sr-only',
+          text: 'Search catalog products',
+          attrs: { for: 'global-header-search-input' }
+        }),
+        searchInput,
+        createElement('button', {
+          className: 'header-search-submit',
+          text: '⌕',
+          attrs: {
+            type: 'submit',
+            'aria-label': 'Submit search'
+          }
+        })
+      ]
+    });
+
+    searchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const q = searchInput.value.trim();
+      if (typeof options.onSearchSubmit === 'function') {
+        options.onSearchSubmit(q);
+      } else {
+        const target = q
+          ? `/pages/products.html?q=${encodeURIComponent(q)}`
+          : '/pages/products.html';
+        window.location.assign(target);
+      }
+    });
+
+    // 4. Wishlist, Cart, and Account Indicators
+    const wishlistBadge = createElement('span', {
+      className: 'count-badge',
+      text: '0',
+      attrs: { id: 'header-wishlist-count' }
+    });
+
+    const wishlistBtn = createElement('button', {
+      className: 'action-pill-btn',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Saved wishlist items'
+      },
+      children: [
+        createElement('span', {
+          className: 'action-label-text',
+          text: 'Wishlist'
+        }),
+        wishlistBadge
+      ]
+    });
+
+    wishlistBtn.addEventListener('click', () => {
+      const user = getCurrentUser();
+      if (!user) {
+        openAuthModal('Sign in to view and manage your saved wishlist items.');
+      } else {
+        const { wishlistItemCount } = getStorefrontCounts();
+        showToast({
+          title: 'Wishlist Status',
+          message: `You have ${wishlistItemCount} item${wishlistItemCount === 1 ? '' : 's'} saved in your wishlist.`,
+          type: 'info'
+        });
+      }
+    });
+
+    const cartBadge = createElement('span', {
+      className: 'count-badge',
+      text: '0',
+      attrs: { id: 'header-cart-count' }
+    });
+
+    const cartBtn = createElement('button', {
+      className: 'action-pill-btn',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Shopping cart items'
+      },
+      children: [
+        createElement('span', {
+          className: 'action-label-text',
+          text: 'Cart'
+        }),
+        cartBadge
+      ]
+    });
+
+    cartBtn.addEventListener('click', () => {
+      const user = getCurrentUser();
+      if (!user) {
+        openAuthModal('Sign in to view your shopping cart.');
+      } else {
+        const { cartItemCount } = getStorefrontCounts();
+        showToast({
+          title: 'Shopping Cart',
+          message: `Your cart currently contains ${cartItemCount} item${cartItemCount === 1 ? '' : 's'}.`,
+          type: 'info'
+        });
+      }
+    });
+
+    const accountLabel = createElement('span', {
+      text: 'Sign In',
+      attrs: { id: 'header-account-label' }
+    });
+
+    const accountBtn = createElement('button', {
+      className: 'action-pill-btn',
+      attrs: {
+        type: 'button',
+        id: 'header-account-btn',
+        'aria-label': 'Customer account menu'
+      },
+      children: [accountLabel]
+    });
+
+    accountBtn.addEventListener('click', async () => {
+      const user = getCurrentUser();
+      if (!user) {
+        openAuthModal();
+      } else {
+        await logoutCustomer();
+        resetStorefrontCounts();
+        showToast({
+          title: 'Signed Out',
+          message: 'You have been signed out safely.',
+          type: 'info'
+        });
+      }
+    });
+
+    // 5. Mobile Navigation Toggle & Drawer
+    const mobileToggleBtn = createElement('button', {
+      className: 'mobile-menu-toggle',
+      text: '☰',
+      attrs: {
+        type: 'button',
+        'aria-label': 'Toggle navigation menu',
+        'aria-expanded': 'false',
+        'aria-controls': 'mobile-navigation-drawer'
+      }
+    });
+
+    const mobileSearchInput = createElement('input', {
+      className: 'form-input',
+      attrs: {
+        type: 'search',
+        placeholder: 'Search products...',
+        'aria-label': 'Mobile search products',
+        value: options.initialSearchQuery || ''
+      }
+    });
+
+    const mobileSearchForm = createElement('form', {
+      children: [mobileSearchInput]
+    });
+    mobileSearchForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const q = mobileSearchInput.value.trim();
+      window.location.assign(
+        q ? `/pages/products.html?q=${encodeURIComponent(q)}` : '/pages/products.html'
+      );
+    });
+
+    const mobileDrawer = createElement('div', {
+      className: 'mobile-nav-drawer hidden',
+      attrs: {
+        id: 'mobile-navigation-drawer'
+      },
+      children: [
+        mobileSearchForm,
+        createElement('nav', {
+          className: 'mobile-nav-list',
+          attrs: { 'aria-label': 'Mobile Navigation' },
+          children: [
+            createElement('a', { text: 'Storefront Home', attrs: { href: '/' } }),
+            createElement('a', {
+              text: 'All Catalog Products',
+              attrs: { href: '/pages/products.html' }
+            }),
+            createElement('a', {
+              text: 'Featured Collection',
+              attrs: { href: '/pages/products.html?featured=true' }
+            }),
+            createElement('a', {
+              text: 'In-Stock Items',
+              attrs: { href: '/pages/products.html?inStock=true' }
+            })
+          ]
+        })
+      ]
+    });
+
+    mobileToggleBtn.addEventListener('click', () => {
+      const isHidden = mobileDrawer.classList.contains('hidden');
+      if (isHidden) {
+        mobileDrawer.classList.remove('hidden');
+        mobileToggleBtn.setAttribute('aria-expanded', 'true');
+        mobileToggleBtn.textContent = '×';
+      } else {
+        mobileDrawer.classList.add('hidden');
+        mobileToggleBtn.setAttribute('aria-expanded', 'false');
+        mobileToggleBtn.textContent = '☰';
+      }
+    });
+
+    const headerActions = createElement('div', {
+      className: 'header-actions',
+      children: [searchForm, wishlistBtn, cartBtn, accountBtn, mobileToggleBtn]
+    });
+
+    const headerMain = createElement('div', {
+      className: 'container header-main',
+      children: [brandArea, primaryNav, headerActions]
+    });
+
+    // 6. Dynamic Category Strip
+    const categoryStripList = createElement('div', {
+      className: 'container category-strip-inner',
+      attrs: {
+        id: 'header-category-strip',
+        role: 'navigation',
+        'aria-label': 'Product Categories'
+      },
+      children: [
+        createElement('a', {
+          className: `category-strip-link ${!activeCategorySlug && activePage === 'catalog' ? 'active' : ''}`,
+          text: 'All Categories',
+          attrs: { href: '/pages/products.html' }
+        })
+      ]
+    });
+
+    const categoryStripWrapper = createElement('div', {
+      className: 'category-strip',
+      children: [categoryStripList]
+    });
+
+    headerMount.append(headerMain, categoryStripWrapper, mobileDrawer);
+
+    // Subscribe to Auth & Cart/Wishlist state updates
+    subscribeAuthState((user) => {
+      if (user) {
+        accountLabel.textContent = `${user.fullName || user.email} · Sign Out`;
+      } else {
+        accountLabel.textContent = 'Sign In';
+      }
+    });
+
+    subscribeStorefrontCounts(({ cartItemCount, wishlistItemCount }) => {
+      cartBadge.textContent = String(cartItemCount);
+      wishlistBadge.textContent = String(wishlistItemCount);
+    });
+  }
+
+  if (footerMount) {
+    clearChildren(footerMount);
+
+    const footerGrid = createElement('div', {
+      className: 'container footer-grid',
+      children: [
+        createElement('div', {
+          children: [
+            createElement('p', {
+              className: 'brand-wordmark',
+              text: FRONTEND_CONFIG.brandName
+            }),
+            createElement('p', {
+              className: 'section-desc',
+              text: 'Production-grade Full-Stack E-Commerce Storefront powered by Vanilla ES6+, Node.js, Express, and PostgreSQL (Neon).'
+            })
+          ]
+        }),
+        createElement('div', {
+          children: [
+            createElement('h3', { className: 'footer-heading', text: 'Catalog' }),
+            createElement('ul', {
+              className: 'footer-links',
+              children: [
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Browse All Products',
+                      attrs: { href: '/pages/products.html' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Featured Releases',
+                      attrs: { href: '/pages/products.html?featured=true' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'In-Stock Essentials',
+                      attrs: { href: '/pages/products.html?inStock=true' }
+                    })
+                  ]
+                })
+              ]
+            })
+          ]
+        }),
+        createElement('div', {
+          children: [
+            createElement('h3', {
+              className: 'footer-heading',
+              text: 'Customer Care'
+            }),
+            createElement('ul', {
+              className: 'footer-links',
+              children: [
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Cash on Delivery (COD) Policy',
+                      attrs: { href: '/pages/products.html' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Real-Time Stock Verification',
+                      attrs: { href: '/pages/products.html?inStock=true' }
+                    })
+                  ]
+                })
+              ]
+            })
+          ]
+        }),
+        createElement('div', {
+          children: [
+            createElement('h3', {
+              className: 'footer-heading',
+              text: 'Security & Architecture'
+            }),
+            createElement('ul', {
+              className: 'footer-links',
+              children: [
+                createElement('li', {
+                  text: 'HttpOnly Cookie Auth + CSRF Guard'
+                }),
+                createElement('li', {
+                  text: 'Zero Browser Token Persistence'
+                }),
+                createElement('li', {
+                  text: 'ACID Inventory & Snapshot Integrity'
+                })
+              ]
+            })
+          ]
+        })
+      ]
+    });
+
+    const footerBottom = createElement('div', {
+      className: 'container footer-bottom',
+      children: [
+        createElement('span', {
+          text: `© ${new Date().getFullYear()} ${FRONTEND_CONFIG.platformTitle}. All rights reserved.`
+        }),
+        createElement('span', {
+          className: 'mono-num',
+          text: 'HTML5 · CSS3 · Vanilla ES6+ · PostgreSQL'
+        })
+      ]
+    });
+
+    footerMount.append(footerGrid, footerBottom);
+  }
+
+  // Hydrate categories into header strip and return them for reuse by the page controller
+  let loadedCategories = [];
+  try {
+    loadedCategories = await fetchCategories();
+    const stripEl = document.getElementById('header-category-strip');
+    if (stripEl && loadedCategories.length > 0) {
+      for (const cat of loadedCategories) {
+        const isCurrentCat =
+          activeCategorySlug && cat.slug === activeCategorySlug;
+        const link = createElement('a', {
+          className: `category-strip-link ${isCurrentCat ? 'active' : ''}`,
+          text: cat.name,
+          attrs: {
+            href: `/pages/products.html?category=${encodeURIComponent(cat.slug)}`
+          }
+        });
+        stripEl.appendChild(link);
+      }
+    }
+  } catch {
+    // Page controller will display its own specific error state if needed
+  }
+
+  // Hydrate user session & cart/wishlist counts in background
+  hydrateAuthSession().then((user) => {
+    if (user) {
+      syncCartAndWishlistCounts();
+    }
+  });
+
+  return {
+    categories: loadedCategories
+  };
+}

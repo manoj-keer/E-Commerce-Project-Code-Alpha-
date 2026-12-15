@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Browse, search, filter, and sort live catalog products on the CodeAlpha E-Commerce Platform."
+    />
+    <title>Product Catalog — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="catalog">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Live Catalog &amp; Search</span>
+        <span>Synchronized URL Filters · Server-Validated Sorting &amp; Pagination</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">Products</span>
+      </nav>
+
+      <div class="section-header">
+        <div>
+          <span class="section-eyebrow">Storefront Directory</span>
+          <h1 id="catalog-page-heading" class="section-title">
+            Complete Product Catalog
+          </h1>
+        </div>
+      </div>
+
+      <div class="catalog-layout">
+        <!-- Filter Sidebar -->
+        <aside class="filter-sidebar" aria-label="Product Filters">
+          <!-- Keyword Search -->
+          <div class="filter-group">
+            <label for="catalog-search-input" class="filter-group-title">
+              Keyword Search
+            </label>
+            <input
+              type="search"
+              id="catalog-search-input"
+              class="form-input"
+              placeholder="Search name, description, SKU..."
+               autocomplete="off"
+            />
+          </div>
+
+          <!-- Categories Filter -->
+          <div class="filter-group">
+            <h2 class="filter-group-title">Category</h2>
+            <div
+              id="catalog-category-list"
+              class="category-filter-list"
+              role="group"
+              aria-label="Filter by category"
+            ></div>
+          </div>
+
+          <!-- Price Range Filter -->
+          <div class="filter-group">
+            <h2 class="filter-group-title">Price Range (USD)</h2>
+            <div class="price-range-row">
+              <div>
+                <label for="catalog-min-price" class="sr-only">Minimum Price</label>
+                <input
+                  type="number"
+                  id="catalog-min-price"
+                  class="form-input"
+                  min="0"
+                  step="0.01"
+                  placeholder="Min $"
+                />
+              </div>
+              <div>
+                <label for="catalog-max-price" class="sr-only">Maximum Price</label>
+                <input
+                  type="number"
+                  id="catalog-max-price"
+                  class="form-input"
+                  min="0"
+                  step="0.01"
+                  placeholder="Max $"
+                />
+              </div>
+            </div>
+            <p
+              id="catalog-price-error"
+              class="form-error-msg hidden"
+              role="alert"
+            ></p>
+            <button
+              type="button"
+              id="catalog-apply-price-btn"
+              class="btn-secondary btn-sm"
+            >
+              Apply Price Range
+            </button>
+          </div>
+
+          <!-- Availability & Featured Toggles -->
+          <div class="filter-group">
+            <h2 class="filter-group-title">Availability &amp; Status</h2>
+            <label class="checkbox-row" for="catalog-instock-checkbox">
+              <input type="checkbox" id="catalog-instock-checkbox" />
+              <span>In-Stock Items Only</span>
+            </label>
+            <label class="checkbox-row" for="catalog-featured-checkbox">
+              <input type="checkbox" id="catalog-featured-checkbox" />
+              <span>Featured Releases Only</span>
+            </label>
+          </div>
+
+          <button
+            type="button"
+            id="catalog-reset-btn"
+            class="btn-ghost btn-sm"
+          >
+            Reset All Filters
+          </button>
+        </aside>
+
+        <!-- Main Results Column -->
+        <section aria-label="Product Results">
+          <div class="catalog-toolbar">
+            <div>
+              <p id="catalog-results-summary" class="results-count" aria-live="polite">
+                Loading catalog...
+              </p>
+              <div
+                id="catalog-active-filters"
+                class="active-filters-row hidden"
+                aria-label="Active filters"
+              ></div>
+            </div>
+
+            <div class="toolbar-controls">
+              <label for="catalog-sort-select" class="form-label">Sort by</label>
+              <select id="catalog-sort-select" class="sort-select">
+                <option value="newest">Newest Arrivals</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="name_asc">Name: A to Z</option>
+              </select>
+            </div>
+          </div>
+
+          <div
+            id="catalog-products-grid"
+            class="products-grid"
+            aria-live="polite"
+          ></div>
+
+          <div id="catalog-pagination"></div>
+        </section>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

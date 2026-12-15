@@ -1,0 +1,93 @@
+/* Laptop & Tablet Breakpoint (<= 1080px) */
+@media (max-width: 1080px) {
+  .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .catalog-main .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trust-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .footer-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Tablet & Small Laptop Breakpoint (<= 860px) */
+@media (max-width: 860px) {
+  .container {
+    padding: 0 var(--space-5);
+  }
+
+  .primary-nav,
+  .brand-tagline,
+  .header-search-form {
+    display: none;
+  }
+
+  .mobile-menu-toggle {
+    display: inline-flex;
+  }
+
+  .home-hero,
+  .catalog-layout,
+  .product-detail-layout {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+
+  .catalog-sidebar {
+    position: static;
+  }
+
+  .product-grid,
+  .catalog-main .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+  }
+}
+
+/* Mobile Phone Breakpoint (<= 540px) */
+@media (max-width: 540px) {
+  .container {
+    padding: 0 var(--space-4);
+  }
+
+  .product-grid,
+  .catalog-main .product-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .product-card-body {
+    padding: var(--space-3);
+  }
+
+  .product-card-title {
+    font-size: 0.875rem;
+  }
+
+  .product-card-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .trust-grid,
+  .footer-grid,
+  .hero-stat-grid,
+  .action-buttons-row {
+    grid-template-columns: 1fr;
+  }
+
+  .product-buy-box {
+    padding: var(--space-5);
+  }
+
+  .action-pill-btn .action-label-text {
+    display: none;
+  }
+}

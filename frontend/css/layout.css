@@ -145,6 +145,17 @@
   border-color: var(--border-strong);
 }
 
+.action-pill-btn[aria-current='page'] {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--text-on-accent);
+}
+
+.action-pill-btn[aria-current='page'] .count-badge {
+  background-color: rgba(255, 255, 255, 0.2);
+  color: var(--text-on-accent);
+}
+
 .count-badge {
   display: inline-flex;
   align-items: center;

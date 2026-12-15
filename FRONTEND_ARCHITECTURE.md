@@ -15,18 +15,21 @@ frontend/
 ├── index.html                        # Customer Storefront Homepage (data-page="home")
 ├── pages/
 │   ├── products.html                 # Product Listing & Search Page (data-page="catalog")
-│   └── product.html                  # Product Details Page (data-page="product-detail")
+│   ├── product.html                  # Product Details Page (data-page="product-detail")
+│   ├── cart.html                     # Customer Shopping Cart Page (data-page="cart")
+│   └── wishlist.html                 # Customer Saved Wishlist Page (data-page="wishlist")
 ├── css/
 │   ├── styles.css                    # Master stylesheet importing modular layers
 │   ├── variables.css                 # Design tokens (palette, typography, spacing, z-index)
 │   ├── base.css                      # Reset, semantic defaults, keyboard :focus-visible rings
 │   ├── layout.css                    # Header, category bar, container, grid, footer, modal
-│   ├── components.css                # Buttons, badges, product cards, skeletons, toasts, pagination
-│   ├── responsive.css                # Breakpoints for mobile (360px+), tablet (768px+), desktop (1280px+)
+│   ├── components.css                # Buttons, badges, product cards, skeletons, toasts, pagination, confirm dialog
+│   ├── responsive.css                # Breakpoints for mobile (<=540px), tablet (<=860px/<=1080px), desktop (1280px+)
 │   └── pages/
 │       ├── home.css                  # Editorial hero, category showcase, trust grid, newsletter banner
 │       ├── catalog.css               # Filter sidebar, active filter chips, sort toolbar
-│       └── product-detail.css        # 2-column gallery + purchase specification layout
+│       ├── product-detail.css        # 2-column gallery + purchase specification layout
+│       └── cart-wishlist.css         # 2-column cart layout, quantity stepper, summary sidebar, wishlist grid
 └── js/
     ├── main.js                       # Universal bootstrapper dispatching by document.body.dataset.page
     ├── config/
@@ -34,19 +37,22 @@ frontend/
     ├── api/
     │   └── http-client.js            # Fetch wrapper, credentials: 'include', in-memory CSRF token, error normalization
     ├── services/
-    │   ├── auth.service.js           # Session hydration (/api/auth/me), login, register, logout
+    │   ├── auth.service.js           # Session hydration (/api/auth/me), login, register, logout, 401 session clear
     │   ├── catalog.service.js        # Categories, products, search, and product detail fetching
-    │   └── cart-wishlist.service.js  # Real-time cart & wishlist counts and item mutations
+    │   └── cart-wishlist.service.js  # Full Cart & Wishlist CRUD, safe move-to-cart flow, and live header count sync
     ├── components/
-    │   ├── header-footer.js          # Shared header, search bar, category strip, auth modal, footer
+    │   ├── confirm-dialog.js         # Accessible modal confirmation dialog (role="dialog", Escape, focus restore)
+    │   ├── header-footer.js          # Shared header (with Cart/Wishlist links), search bar, category strip, auth modal, footer
     │   ├── product-card.js           # Reusable, XSS-safe product card with stock & compare-at badges
     │   ├── pagination.js             # Accessible pagination bar
-    │   ├── states.js                 # Loading skeletons, empty state panels, error state panels
+    │   ├── states.js                 # Product, category, and cart loading skeletons, empty & error state panels
     │   └── toast.js                  # Accessible aria-live toast notifications
     ├── pages/
     │   ├── home.page.js              # Homepage controller
     │   ├── catalog.page.js           # Catalog listing, debounced search, URL filter sync controller
-    │   └── product-detail.page.js    # Product detail view, thumbnail switcher, quantity stepper, related items
+    │   ├── product-detail.page.js    # Product detail view, thumbnail switcher, quantity stepper, related items
+    │   ├── cart.page.js              # Shopping cart controller (live notices, qty stepper, summary, confirm clear)
+    │   └── wishlist.page.js          # Saved wishlist controller (availability states, move-to-cart, remove, clear)
     └── utils/
         ├── dom.js                    # Safe DOM element builders (createElement, textContent) & SVG placeholder generator
         ├── formatters.js             # Currency formatting, stock badge derivation, compare-at validation, debounce
@@ -73,4 +79,4 @@ frontend/
 - **Safe DOM Construction**: Untrusted database fields (`product.name`, `product.description`, `product.sku`, `category.name`, search queries) are rendered exclusively using `document.createElement` and `element.textContent` via `/frontend/js/utils/dom.js`. Unsafe `innerHTML` interpolation is never used.
 - **Image URL Sanitization**: `resolveProductImage` inspects image URLs and rejects any `javascript:` or invalid URI scheme, falling back to an inline SVG data URI placeholder.
 - **Zero Web Storage Token Policy**: `enforceZeroBrowserTokenStorage()` runs on every page load to ensure `localStorage` and `sessionStorage` never hold access tokens, refresh tokens, or CSRF secrets. Authentication relies exclusively on `HttpOnly` cookies (`ca_access_token`, `ca_refresh_token`, `ca_csrf_nonce`) transmitted via `credentials: 'include'`.
-- **Server-Authoritative Pricing**: The frontend never calculates discounts or modifies prices. `compareAtPrice` is displayed only when `Number(compareAtPrice) > Number(price)`.
+- **Server-Authoritative Pricing & Totals**: The frontend never calculates discounts, cart subtotals, or line totals as authoritative. Cart line totals (`lineTotal`), `subtotal`, `availableSubtotal`, `checkoutReady`, and `notices` are rendered directly from backend responses; failed mutations always revert UI controls to the last confirmed server state. `compareAtPrice` is displayed only when `Number(compareAtPrice) > Number(price)`.

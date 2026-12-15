@@ -13,9 +13,11 @@ const FORBIDDEN_STORAGE_TOKEN_KEYS = [
   'auth_token'
 ];
 
+export const CANONICAL_CSRF_ENDPOINT = '/api/auth/csrf';
+
 /**
  * In-memory CSRF token holder.
- * Hydrated from `/api/auth/csrf-token`, `/api/auth/me`, `/api/auth/login`, `/api/auth/register`,
+ * Hydrated from `/api/auth/csrf`, `/api/auth/me`, `/api/auth/login`, `/api/auth/register`,
  * or `X-CSRF-Token` response headers.
  *
  * Security Invariant:
@@ -120,7 +122,7 @@ export async function ensureCsrfToken(fetchImpl = fetch) {
   }
 
   try {
-    const res = await fetchImpl(buildApiUrl('/api/auth/csrf-token'), {
+    const res = await fetchImpl(buildApiUrl(CANONICAL_CSRF_ENDPOINT), {
       method: 'GET',
       headers: { Accept: 'application/json' },
       credentials: 'include'

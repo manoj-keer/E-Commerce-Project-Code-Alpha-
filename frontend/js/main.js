@@ -1,7 +1,9 @@
 import { enforceZeroBrowserTokenStorage } from './api/http-client.js';
+import { initCartPage } from './pages/cart.page.js';
 import { initCatalogPage } from './pages/catalog.page.js';
 import { initHomePage } from './pages/home.page.js';
 import { initProductDetailPage } from './pages/product-detail.page.js';
+import { initWishlistPage } from './pages/wishlist.page.js';
 
 /**
  * Universal Storefront Bootstrap.
@@ -17,6 +19,10 @@ export async function bootstrapStorefront() {
     await initCatalogPage();
   } else if (pageId === 'product-detail') {
     await initProductDetailPage();
+  } else if (pageId === 'cart') {
+    await initCartPage();
+  } else if (pageId === 'wishlist') {
+    await initWishlistPage();
   } else {
     await initHomePage();
   }

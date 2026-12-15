@@ -15,11 +15,13 @@ import { errorMiddleware } from './middleware/error.middleware.js';
 import { notFoundMiddleware } from './middleware/not-found.middleware.js';
 import { createRateLimiter } from './middleware/rate-limit.middleware.js';
 import { requestIdMiddleware } from './middleware/request-id.middleware.js';
+import { createPgAddressRepository } from './models/address.model.js';
 import { createPgAdminRepository } from './models/admin.model.js';
 import { createPgAuthRepository } from './models/auth.model.js';
 import { createPgCartWishlistRepository } from './models/cart-wishlist.model.js';
 import { createPgCatalogRepository } from './models/catalog.model.js';
 import { createPgOrderRepository } from './models/order.model.js';
+import { createAddressRouter } from './routes/address.routes.js';
 import { createAdminRouter } from './routes/admin.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createCartWishlistRouter } from './routes/cart-wishlist.routes.js';
@@ -39,6 +41,7 @@ const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
  * @param {object} [options.env] - Validated environment configuration override
  * @param {() => Promise<{ connected: boolean, latencyMs: number }>} [options.checkDatabase] - Custom database readiness probe
  * @param {object} [options.authRepository] - Custom or PostgreSQL auth repository
+ * @param {object} [options.addressRepository] - Custom or PostgreSQL customer address repository
  * @param {object} [options.catalogRepository] - Custom or PostgreSQL catalog repository
  * @param {object} [options.cartWishlistRepository] - Custom or PostgreSQL cart & wishlist repository
  * @param {object} [options.orderRepository] - Custom or PostgreSQL checkout & order repository
@@ -105,6 +108,9 @@ export function createApp(options = {}) {
   const authRepository =
     options.authRepository || createPgAuthRepository(getDatabasePool(activeEnv));
 
+  const addressRepository =
+    options.addressRepository || createPgAddressRepository(getDatabasePool(activeEnv));
+
   const catalogRepository =
     options.catalogRepository || createPgCatalogRepository(getDatabasePool(activeEnv));
 
@@ -141,7 +147,17 @@ export function createApp(options = {}) {
     })
   );
 
-  // 11. Mount shopping cart and wishlist router (/api/cart/*, /api/wishlist/*)
+  // 11. Mount customer address management router (/api/addresses/*)
+  app.use(
+    '/api',
+    createAddressRouter({
+      env: activeEnv,
+      authRepository,
+      addressRepository
+    })
+  );
+
+  // 12. Mount shopping cart and wishlist router (/api/cart/*, /api/wishlist/*)
   app.use(
     '/api',
     createCartWishlistRouter({
@@ -151,7 +167,7 @@ export function createApp(options = {}) {
     })
   );
 
-  // 12. Mount checkout and order management router (/api/checkout/*, /api/orders/*, /api/admin/orders/*)
+  // 13. Mount checkout and order management router (/api/checkout/*, /api/orders/*, /api/admin/orders/*)
   app.use(
     '/api',
     createOrderRouter({
@@ -162,7 +178,7 @@ export function createApp(options = {}) {
     })
   );
 
-  // 13. Mount admin dashboard overview, analytics, customer management, inventory overview & audit router (/api/admin/*)
+  // 14. Mount admin dashboard overview, analytics, customer management, inventory overview & audit router (/api/admin/*)
   app.use(
     '/api',
     createAdminRouter({
@@ -177,6 +193,7 @@ export function createApp(options = {}) {
     options.registerAdditionalRoutes(app, {
       env: activeEnv,
       authRepository,
+      addressRepository,
       catalogRepository,
       cartWishlistRepository,
       orderRepository,

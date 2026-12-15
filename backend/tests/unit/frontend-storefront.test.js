@@ -1025,4 +1025,98 @@ describe('Prompt 09 — Storefront Frontend Architecture & Verification Suite', 
       expect(getStorefrontCounts().cartItemCount).toBe(2);
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // 16. Canonical CSRF Bootstrap Endpoint & Mutation Header Propagation
+  // ---------------------------------------------------------------------------
+  describe('16. Canonical CSRF Bootstrap Endpoint & State-Changing Requests', () => {
+    it('bootstraps CSRF token from canonical GET /api/auth/csrf and attaches X-CSRF-Token on POST, PUT, PATCH, and DELETE', async () => {
+      const fetchCalls = [];
+      const mockFetch = vi.fn().mockImplementation(async (url, init = {}) => {
+        fetchCalls.push({ url, init });
+        if (url === '/api/auth/csrf') {
+          return {
+            ok: true,
+            status: 200,
+            headers: {
+              get: (h) => {
+                const key = String(h).toLowerCase();
+                if (key === 'content-type') return 'application/json';
+                if (key === 'x-csrf-token') return 'canonical-csrf-token-xyz';
+                return null;
+              }
+            },
+            json: async () => ({
+              success: true,
+              data: { csrfToken: 'canonical-csrf-token-xyz' }
+            })
+          };
+        }
+
+        return {
+          ok: true,
+          status: 200,
+          headers: {
+            get: (h) =>
+              String(h).toLowerCase() === 'content-type'
+                ? 'application/json'
+                : null
+          },
+          json: async () => ({
+            success: true,
+            data: { ok: true }
+          })
+        };
+      });
+
+      setCsrfToken(null);
+
+      await apiRequest('/api/addresses', {
+        method: 'POST',
+        body: { recipientName: 'Ada Lovelace' },
+        fetchImpl: mockFetch
+      });
+
+      // First request must hit canonical /api/auth/csrf (never /api/auth/csrf-token)
+      expect(fetchCalls[0].url).toBe('/api/auth/csrf');
+      expect(fetchCalls[0].init.method).toBe('GET');
+      expect(fetchCalls[0].init.credentials).toBe('include');
+
+      // POST carries the bootstrapped token in X-CSRF-Token with credentials: 'include'
+      expect(fetchCalls[1].url).toBe('/api/addresses');
+      expect(fetchCalls[1].init.method).toBe('POST');
+      expect(fetchCalls[1].init.credentials).toBe('include');
+      expect(fetchCalls[1].init.headers['X-CSRF-Token']).toBe(
+        'canonical-csrf-token-xyz'
+      );
+
+      // PUT, PATCH, and DELETE reuse the in-memory CSRF token without redundant bootstrap calls
+      for (const method of ['PUT', 'PATCH', 'DELETE']) {
+        await apiRequest('/api/addresses/11111111-1111-4111-8111-111111111111', {
+          method,
+          body: method === 'DELETE' ? undefined : { city: 'Seattle' },
+          fetchImpl: mockFetch
+        });
+      }
+
+      const mutationCalls = fetchCalls.slice(1);
+      expect(mutationCalls.map((c) => c.init.method)).toEqual([
+        'POST',
+        'PUT',
+        'PATCH',
+        'DELETE'
+      ]);
+      for (const call of mutationCalls) {
+        expect(call.init.credentials).toBe('include');
+        expect(call.init.headers['X-CSRF-Token']).toBe(
+          'canonical-csrf-token-xyz'
+        );
+      }
+      // Only a single bootstrap call was needed
+      expect(fetchCalls.filter((c) => c.url === '/api/auth/csrf')).toHaveLength(1);
+      expect(
+        fetchCalls.filter((c) => c.url.includes('/api/auth/csrf-token'))
+      ).toHaveLength(0);
+    });
+  });
 });

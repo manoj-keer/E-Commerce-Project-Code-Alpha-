@@ -19,7 +19,8 @@ import {
  *   POST /api/auth/logout
  *   POST /api/auth/logout-all
  *   GET  /api/auth/me
- *   GET  /api/auth/csrf
+ *   GET  /api/auth/csrf        (canonical)
+ *   GET  /api/auth/csrf-token  (backwards-compatible alias)
  *
  * @param {object} dependencies
  * @param {object} dependencies.env
@@ -40,6 +41,7 @@ export function createAuthRouter({ env, authRepository }) {
   const requireCsrf = createCsrfMiddleware(env, { requireToken: true });
 
   router.get('/csrf', authController.getCsrf);
+  router.get('/csrf-token', authController.getCsrf);
   router.get('/me', requireAuth, authController.getMe);
 
   router.post(

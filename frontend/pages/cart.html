@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Review your shopping cart, adjust quantities, verify live inventory and pricing, and prepare for checkout on the CodeAlpha E-Commerce Platform."
+    />
+    <title>Shopping Cart — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="cart">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Customer Shopping Cart</span>
+        <span>Live Server Pricing &amp; Real-Time Inventory Verification</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container cart-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">Shopping Cart</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Customer Bag</span>
+          <h1 id="cart-page-heading" class="section-title">Shopping Cart</h1>
+          <p id="cart-page-subtitle" class="section-desc" aria-live="polite">
+            Loading your cart items and live pricing...
+          </p>
+        </div>
+
+        <div class="page-header-actions">
+          <a href="/pages/products.html" class="btn-secondary btn-sm">
+            Continue Shopping
+          </a>
+          <button
+            type="button"
+            id="cart-clear-btn"
+            class="btn-danger-outline hidden"
+          >
+            Clear Cart
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="cart-notices-region"
+        class="cart-notices-stack hidden"
+        role="status"
+        aria-live="polite"
+      ></div>
+
+      <div id="cart-state-mount" class="hidden" aria-live="polite"></div>
+
+      <div id="cart-workspace" class="cart-layout">
+        <section aria-labelledby="cart-items-heading">
+          <h2 id="cart-items-heading" class="sr-only">Cart Items</h2>
+          <div
+            id="cart-items-container"
+            class="cart-items-list"
+            aria-live="polite"
+          ></div>
+        </section>
+
+        <aside
+          id="cart-summary-container"
+          class="cart-summary-card"
+          aria-label="Order Summary"
+        ></aside>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

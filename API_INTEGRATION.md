@@ -27,7 +27,7 @@ All storefront API calls flow through `/frontend/js/api/http-client.js` (`apiReq
 
 | Method | Endpoint | Payload / Headers | Storefront Consumer |
 |---|---|---|---|
-| `GET` | `/api/auth/csrf` | — | `http-client.js` CSRF token bootstrap |
+| `GET` | `/api/auth/csrf` | — | `http-client.js` canonical CSRF token bootstrap (alias `GET /api/auth/csrf-token` also supported for backwards compatibility) |
 | `GET` | `/api/auth/me` | Cookie: `ca_access_token` | Header session hydration on page load |
 | `POST` | `/api/auth/login` | `{ email, password }` + `X-CSRF-Token` | Customer Sign-In modal dialog |
 | `POST` | `/api/auth/register` | `{ fullName, email, password }` + `X-CSRF-Token` | Customer Registration modal dialog |
@@ -37,7 +37,21 @@ All storefront API calls flow through `/frontend/js/api/http-client.js` (`apiReq
 
 | Method | Endpoint | Payload / Headers | Storefront Consumer |
 |---|---|---|---|
-| `GET` | `/api/cart` | Cookie: `ca_access_token` | Header Cart item count synchronization |
-| `POST` | `/api/cart/items` | `{ productId, quantity }` + `X-CSRF-Token` | Product Card "Add to Cart" & Product Details "Add to Shopping Cart" |
-| `GET` | `/api/wishlist` | Cookie: `ca_access_token` | Header Wishlist item count synchronization |
-| `POST` | `/api/wishlist/items` | `{ productId }` + `X-CSRF-Token` | Product Card `♡` button & Product Details "Save to Wishlist" |
+| `GET` | `/api/cart` | Cookie: `ca_access_token` | Shopping Cart Page (`/pages/cart.html`) & Header Cart badge sync |
+| `POST` | `/api/cart/items` | `{ productId, quantity }` + `X-CSRF-Token` | Product Card "Add to Cart", PDP "Add to Shopping Cart", Wishlist "Move to Cart" |
+| `PATCH` | `/api/cart/items/:itemId` | `{ quantity }` + `X-CSRF-Token` | Shopping Cart Page quantity stepper (`cart.page.js`) |
+| `DELETE` | `/api/cart/items/:itemId` | `X-CSRF-Token` | Shopping Cart Page "Remove" item action (`cart.page.js`) |
+| `DELETE` | `/api/cart` | `X-CSRF-Token` | Shopping Cart Page "Clear Cart" action after confirmation dialog |
+| `GET` | `/api/wishlist` | Cookie: `ca_access_token` | Saved Wishlist Page (`/pages/wishlist.html`) & Header Wishlist badge sync |
+| `POST` | `/api/wishlist/items` | `{ productId }` + `X-CSRF-Token` | Product Card `♡` button & PDP "Save to Wishlist" |
+| `DELETE` | `/api/wishlist/items/:productId` | `X-CSRF-Token` | Wishlist Page "Remove" action & post-add cleanup during "Move to Cart" |
+| `DELETE` | `/api/wishlist` | `X-CSRF-Token` | Wishlist Page "Clear Wishlist" action after confirmation dialog |
+
+### Customer Addresses (Backend Ready for Account & Checkout UI)
+
+| Method | Endpoint | Payload / Headers | Purpose |
+|---|---|---|---|
+| `GET` | `/api/addresses` | Cookie: `ca_access_token` | List authenticated customer's saved delivery addresses (default first) |
+| `POST` | `/api/addresses` | `{ recipientName, phone, addressLine1, addressLine2?, city, state, postalCode, country, isDefault? }` + `X-CSRF-Token` | Create customer delivery address (first address auto-defaults) |
+| `PATCH` | `/api/addresses/:addressId` | Partial address fields + `X-CSRF-Token` | Update owned address or atomically switch default address |
+| `DELETE` | `/api/addresses/:addressId` | `X-CSRF-Token` | Delete owned address (promotes next remaining address if default) |

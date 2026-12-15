@@ -32,13 +32,116 @@ All state-changing requests (`POST`, `PATCH`, `PUT`, `DELETE`) under `/api/*` re
 |---|---|---|---|
 | `GET` | `/api/health` | Public | Liveness check (`200 OK`) |
 | `GET` | `/api/ready` | Public | Database readiness probe (`200 OK` or `503`) |
-| `GET` | `/api/auth/csrf` | Public | Issue HMAC-signed CSRF cookie & token |
+| `GET` | `/api/auth/csrf` | Public | Issue HMAC-signed CSRF cookie & token (**canonical**) |
+| `GET` | `/api/auth/csrf-token` | Public | Backwards-compatible alias for `GET /api/auth/csrf` |
 | `POST` | `/api/auth/register` | Public + CSRF | Register customer account (`201 Created`) |
 | `POST` | `/api/auth/login` | Public + CSRF | Authenticate user and set HttpOnly cookies (`200 OK`) |
 | `POST` | `/api/auth/refresh` | Cookie + CSRF | Rotate refresh token and issue new access token (`200 OK`) |
 | `POST` | `/api/auth/logout` | Cookie + CSRF | Revoke current refresh session and clear cookies (`200 OK`) |
 | `POST` | `/api/auth/logout-all` | Auth + CSRF | Revoke all active sessions for current user (`200 OK`) |
 | `GET` | `/api/auth/me` | Auth | Return current authenticated user profile (`200 OK`) |
+
+---
+
+## 1A. Customer Address Management Endpoints (Authenticated User Required)
+
+All `/api/addresses` endpoints require authentication (`requireAuth`), and state-changing operations (`POST`, `PATCH`, `DELETE`) additionally enforce Origin allowlist validation and double-submit CSRF protection (`ca_csrf_nonce` HttpOnly cookie + `X-CSRF-Token` header).
+
+- **Ownership Rules**: Customer ownership is derived exclusively from `req.user.id`. Client-supplied `userId` or unrecognized fields are rejected by strict Zod schemas (`400 VALIDATION_ERROR`). Reading, updating, or deleting another customer's address ID returns `404 ADDRESS_NOT_FOUND`.
+- **Default-Address Rules & Concurrency**:
+  - Backed by PostgreSQL partial unique index `idx_addresses_single_default_per_user ON addresses (user_id) WHERE is_default = TRUE` (defined in `001_initial_schema.up.sql`; no additional migration required).
+  - Every write executes inside an explicit PostgreSQL transaction locking the customer row (`SELECT id FROM users WHERE id = $1 FOR UPDATE`) to prevent concurrent default-address race conditions.
+  - A customer's first address is automatically marked `isDefault: true`.
+  - Creating or updating an address with `isDefault: true` atomically clears any previous default before applying the new default.
+  - Deleting the current default address deterministically promotes the most recently updated remaining address to `isDefault: true` inside the same transaction and returns `promotedDefaultAddressId`.
+  - Deleting an address referenced by historical orders preserves the immutable `orders.shipping_address_snapshot` JSONB record (`orders.shipping_address_id` is set to `NULL` via `ON DELETE SET NULL`).
+- **Validation Rules**:
+  - `recipientName`: trimmed string, `2–150` chars (required on create)
+  - `phone`: trimmed string, `6–30` chars, `[+()0-9\s.-]` with at least 6 digits (required on create)
+  - `addressLine1`: trimmed string, `3–255` chars (required on create)
+  - `addressLine2`: optional nullable trimmed string, max `255` chars (empty string normalized to `null`)
+  - `city`, `state`, `country`: trimmed strings, `2–100` chars (required on create)
+  - `postalCode`: trimmed string, `3–30` chars, `[A-Za-z0-9\s-]` (required on create)
+  - `isDefault`: boolean (optional, defaults to `false`; auto-promoted to `true` for the customer's first address)
+
+#### `GET /api/addresses`
+Returns all delivery addresses belonging to the authenticated customer, ordered with the default address first (`is_default DESC, updated_at DESC`).
+
+- **Response (`200 OK`)**:
+  ```json
+  {
+    "success": true,
+    "message": "Customer addresses retrieved",
+    "data": {
+      "addresses": [
+        {
+          "id": "77777777-7777-4777-8777-777777777771",
+          "recipientName": "Alice Lovelace",
+          "phone": "+1 (206) 555-0101",
+          "addressLine1": "100 Analytical Engine Blvd",
+          "addressLine2": "Apt 4B",
+          "city": "Seattle",
+          "state": "WA",
+          "postalCode": "98101",
+          "country": "United States",
+          "isDefault": true,
+          "createdAt": "2026-12-15T08:00:00.000Z",
+          "updatedAt": "2026-12-15T08:00:00.000Z"
+        }
+      ]
+    },
+    "requestId": "uuid"
+  }
+  ```
+
+#### `POST /api/addresses`
+Creates a new delivery address for the authenticated customer.
+
+- **Request Body**:
+  ```json
+  {
+    "recipientName": "Alice Lovelace",
+    "phone": "+1 (206) 555-0101",
+    "addressLine1": "100 Analytical Engine Blvd",
+    "addressLine2": "Apt 4B",
+    "city": "Seattle",
+    "state": "WA",
+    "postalCode": "98101",
+    "country": "United States",
+    "isDefault": true
+  }
+  ```
+- **Responses**: `201 Created`, `400 VALIDATION_ERROR`, `401 AUTHENTICATION_REQUIRED`, `403 CSRF_TOKEN_INVALID`, `409 ADDRESS_DEFAULT_CONFLICT`.
+
+#### `PATCH /api/addresses/:addressId`
+Partially updates an address owned by the authenticated customer. At least one valid field must be supplied.
+
+- **Request Body**:
+  ```json
+  {
+    "city": "Bellevue",
+    "postalCode": "98004",
+    "isDefault": true
+  }
+  ```
+- **Responses**: `200 OK`, `400 VALIDATION_ERROR` / `INVALID_UUID_PARAMETER`, `401 AUTHENTICATION_REQUIRED`, `403 CSRF_TOKEN_INVALID`, `404 ADDRESS_NOT_FOUND`.
+
+#### `DELETE /api/addresses/:addressId`
+Deletes an address owned by the authenticated customer and promotes the next most recently updated address if the deleted address was the default.
+
+- **Response (`200 OK`)**:
+  ```json
+  {
+    "success": true,
+    "message": "Address deleted successfully",
+    "data": {
+      "deletedAddressId": "77777777-7777-4777-8777-777777777771",
+      "promotedDefaultAddressId": "77777777-7777-4777-8777-777777777772"
+    },
+    "requestId": "uuid"
+  }
+  ```
+- **Responses**: `200 OK`, `400 INVALID_UUID_PARAMETER`, `401 AUTHENTICATION_REQUIRED`, `403 CSRF_TOKEN_INVALID`, `404 ADDRESS_NOT_FOUND`.
 
 ---
 

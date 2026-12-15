@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="View and manage your saved wishlist items, check live pricing and stock availability, and move favorites directly to your shopping cart."
+    />
+    <title>Saved Wishlist — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="wishlist">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Saved Wishlist</span>
+        <span>Current Catalog Pricing · One-Click Move to Cart</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container wishlist-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">Saved Wishlist</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Saved Favorites</span>
+          <h1 id="wishlist-page-heading" class="section-title">
+            Saved Wishlist
+          </h1>
+          <p id="wishlist-page-subtitle" class="section-desc" aria-live="polite">
+            Loading your saved wishlist items...
+          </p>
+        </div>
+
+        <div class="page-header-actions">
+          <a href="/pages/products.html" class="btn-secondary btn-sm">
+            Continue Shopping
+          </a>
+          <button
+            type="button"
+            id="wishlist-clear-btn"
+            class="btn-danger-outline hidden"
+          >
+            Clear Wishlist
+          </button>
+        </div>
+      </div>
+
+      <section aria-labelledby="wishlist-items-heading">
+        <h2 id="wishlist-items-heading" class="sr-only">Wishlist Products</h2>
+        <div
+          id="wishlist-state-mount"
+          class="hidden"
+          aria-live="polite"
+        ></div>
+        <div
+          id="wishlist-grid-container"
+          class="wishlist-grid"
+          aria-live="polite"
+        ></div>
+      </section>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

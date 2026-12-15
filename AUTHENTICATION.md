@@ -12,7 +12,8 @@ The authentication subsystem uses **Argon2id** password hashing, short-lived **J
 | `POST` | `/api/auth/logout` | CSRF Required | Revokes the active session in `auth_sessions` and clears `ca_access_token` and `ca_refresh_token` cookies. |
 | `POST` | `/api/auth/logout-all` | `requireAuth` + CSRF | Revokes all active sessions for the authenticated user across all devices and clears cookies. |
 | `GET` | `/api/auth/me` | `requireAuth` | Returns the authenticated user's safe profile (`password_hash` excluded). |
-| `GET` | `/api/auth/csrf` | Public | Issues a fresh `ca_csrf_nonce` `HttpOnly` cookie and returns the corresponding signed `csrfToken`. |
+| `GET` | `/api/auth/csrf` | Public | **Canonical**: Issues a fresh `ca_csrf_nonce` `HttpOnly` cookie and returns the corresponding signed `csrfToken` in both JSON (`data.csrfToken`) and `X-CSRF-Token` header. |
+| `GET` | `/api/auth/csrf-token` | Public | **Backwards-compatible alias** for `GET /api/auth/csrf` using the identical HMAC-signed CSRF issuance handler. |
 
 ---
 

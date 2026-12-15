@@ -57,6 +57,36 @@ export function renderCategorySkeletons(container, count = 4) {
 }
 
 /**
+ * Renders cart line-item loading skeletons into a target container.
+ *
+ * @param {Element | null} container
+ * @param {number} [count=3]
+ */
+export function renderCartSkeletons(container, count = 3) {
+  if (!container) return;
+  clearChildren(container);
+
+  for (let i = 0; i < count; i += 1) {
+    const row = createElement('div', {
+      className: 'cart-skeleton-row',
+      attrs: { 'aria-hidden': 'true' },
+      children: [
+        createElement('div', { className: 'skeleton cart-skeleton-thumb' }),
+        createElement('div', {
+          className: 'cart-skeleton-body',
+          children: [
+            createElement('div', { className: 'skeleton skeleton-line medium' }),
+            createElement('div', { className: 'skeleton skeleton-line short' }),
+            createElement('div', { className: 'skeleton skeleton-line short' })
+          ]
+        })
+      ]
+    });
+    container.appendChild(row);
+  }
+}
+
+/**
  * Renders a reusable, accessible Empty State panel into a target container.
  *
  * @param {Element | null} container

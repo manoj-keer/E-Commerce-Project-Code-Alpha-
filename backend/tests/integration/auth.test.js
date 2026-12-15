@@ -659,10 +659,25 @@ describe('Prompt 04 — Authentication, Sessions, CSRF & RBAC Security Suite', (
   it('17, 18. enforces CSRF token validation and Origin allowlist validation on state-changing requests', async () => {
     const { app } = buildAuthTestSetup();
 
-    // Obtain CSRF token via GET /api/auth/csrf
+    // Obtain CSRF token via canonical GET /api/auth/csrf
     const csrfRes = await request(app).get('/api/auth/csrf');
     expect(csrfRes.status).toBe(200);
+    expect(csrfRes.body.success).toBe(true);
     expect(csrfRes.body.data.csrfToken).toBeDefined();
+    expect(csrfRes.headers['x-csrf-token']).toBe(csrfRes.body.data.csrfToken);
+    const canonicalCsrfCookies = parseSetCookies(csrfRes.headers['set-cookie']);
+    expect(canonicalCsrfCookies.ca_csrf_nonce).toBeDefined();
+    expect(canonicalCsrfCookies.ca_csrf_nonce.raw).toContain('HttpOnly');
+
+    // Obtain CSRF token via backwards-compatible alias GET /api/auth/csrf-token
+    const aliasCsrfRes = await request(app).get('/api/auth/csrf-token');
+    expect(aliasCsrfRes.status).toBe(200);
+    expect(aliasCsrfRes.body.success).toBe(true);
+    expect(aliasCsrfRes.body.data.csrfToken).toBeDefined();
+    expect(aliasCsrfRes.headers['x-csrf-token']).toBe(aliasCsrfRes.body.data.csrfToken);
+    const aliasCsrfCookies = parseSetCookies(aliasCsrfRes.headers['set-cookie']);
+    expect(aliasCsrfCookies.ca_csrf_nonce).toBeDefined();
+    expect(aliasCsrfCookies.ca_csrf_nonce.raw).toContain('HttpOnly');
 
     // Register a user
     const regRes = await request(app).post('/api/auth/register').send({
@@ -686,6 +701,31 @@ describe('Prompt 04 — Authentication, Sessions, CSRF & RBAC Security Suite', (
       .set('Cookie', formatCookieHeader(cookies))
       .set('X-CSRF-Token', `${validCsrfToken}tampered`);
     expect(tamperedCsrfRes.status).toBe(403);
+
+    // 17c. Valid token obtained from alias GET /api/auth/csrf-token succeeds on state-changing request
+    const aliasCombinedCookies = {
+      ...cookies,
+      ca_csrf_nonce: aliasCsrfCookies.ca_csrf_nonce
+    };
+    const aliasRefreshRes = await request(app)
+      .post('/api/auth/refresh')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', formatCookieHeader(aliasCombinedCookies))
+      .set('X-CSRF-Token', aliasCsrfRes.body.data.csrfToken);
+    expect(aliasRefreshRes.status).toBe(200);
+
+    // 17d. Valid token obtained from canonical GET /api/auth/csrf succeeds on state-changing logout
+    const refreshedCookies = parseSetCookies(aliasRefreshRes.headers['set-cookie']);
+    const canonicalCombinedCookies = {
+      ...refreshedCookies,
+      ca_csrf_nonce: canonicalCsrfCookies.ca_csrf_nonce
+    };
+    const canonicalLogoutRes = await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', 'http://localhost:3000')
+      .set('Cookie', formatCookieHeader(canonicalCombinedCookies))
+      .set('X-CSRF-Token', csrfRes.body.data.csrfToken);
+    expect(canonicalLogoutRes.status).toBe(200);
 
     // 18. Untrusted Referer / Origin header on state-changing endpoint -> 403
     const untrustedRefererRes = await request(app)

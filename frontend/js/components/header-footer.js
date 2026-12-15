@@ -20,6 +20,8 @@ import { showToast } from './toast.js';
 
 let authModalBackdrop = null;
 let previousFocusedElement = null;
+let unsubscribeHeaderAuth = null;
+let unsubscribeHeaderCounts = null;
 
 /**
  * Opens an accessible Customer Sign-In / Registration dialog with keyboard `Escape`
@@ -278,9 +280,10 @@ export function openAuthModal(promptNote = '') {
  * and hydrates authentication, category navigation, and cart/wishlist indicators.
  *
  * @param {object} [options={}]
- * @param {'home' | 'catalog' | 'product-detail'} [options.activePage='home']
+ * @param {'home' | 'catalog' | 'product-detail' | 'cart' | 'wishlist'} [options.activePage='home']
  * @param {string} [options.activeCategorySlug='']
  * @param {string} [options.initialSearchQuery='']
+ * @param {boolean} [options.skipCountSync=false]
  * @param {function(string): void} [options.onSearchSubmit]
  */
 export async function initSharedLayout(options = {}) {
@@ -402,15 +405,17 @@ export async function initSharedLayout(options = {}) {
     // 4. Wishlist, Cart, and Account Indicators
     const wishlistBadge = createElement('span', {
       className: 'count-badge',
-      text: '0',
+      text: String(getStorefrontCounts().wishlistItemCount),
       attrs: { id: 'header-wishlist-count' }
     });
 
-    const wishlistBtn = createElement('button', {
+    const wishlistLink = createElement('a', {
       className: 'action-pill-btn',
       attrs: {
-        type: 'button',
-        'aria-label': 'Saved wishlist items'
+        href: '/pages/wishlist.html',
+        id: 'header-wishlist-link',
+        'aria-label': 'Saved wishlist items',
+        'aria-current': activePage === 'wishlist' ? 'page' : null
       },
       children: [
         createElement('span', {
@@ -421,31 +426,19 @@ export async function initSharedLayout(options = {}) {
       ]
     });
 
-    wishlistBtn.addEventListener('click', () => {
-      const user = getCurrentUser();
-      if (!user) {
-        openAuthModal('Sign in to view and manage your saved wishlist items.');
-      } else {
-        const { wishlistItemCount } = getStorefrontCounts();
-        showToast({
-          title: 'Wishlist Status',
-          message: `You have ${wishlistItemCount} item${wishlistItemCount === 1 ? '' : 's'} saved in your wishlist.`,
-          type: 'info'
-        });
-      }
-    });
-
     const cartBadge = createElement('span', {
       className: 'count-badge',
-      text: '0',
+      text: String(getStorefrontCounts().cartItemCount),
       attrs: { id: 'header-cart-count' }
     });
 
-    const cartBtn = createElement('button', {
+    const cartLink = createElement('a', {
       className: 'action-pill-btn',
       attrs: {
-        type: 'button',
-        'aria-label': 'Shopping cart items'
+        href: '/pages/cart.html',
+        id: 'header-cart-link',
+        'aria-label': 'Shopping cart items',
+        'aria-current': activePage === 'cart' ? 'page' : null
       },
       children: [
         createElement('span', {
@@ -454,20 +447,6 @@ export async function initSharedLayout(options = {}) {
         }),
         cartBadge
       ]
-    });
-
-    cartBtn.addEventListener('click', () => {
-      const user = getCurrentUser();
-      if (!user) {
-        openAuthModal('Sign in to view your shopping cart.');
-      } else {
-        const { cartItemCount } = getStorefrontCounts();
-        showToast({
-          title: 'Shopping Cart',
-          message: `Your cart currently contains ${cartItemCount} item${cartItemCount === 1 ? '' : 's'}.`,
-          type: 'info'
-        });
-      }
     });
 
     const accountLabel = createElement('span', {
@@ -556,6 +535,20 @@ export async function initSharedLayout(options = {}) {
             createElement('a', {
               text: 'In-Stock Items',
               attrs: { href: '/pages/products.html?inStock=true' }
+            }),
+            createElement('a', {
+              text: 'Shopping Cart',
+              attrs: {
+                href: '/pages/cart.html',
+                'aria-current': activePage === 'cart' ? 'page' : null
+              }
+            }),
+            createElement('a', {
+              text: 'Saved Wishlist',
+              attrs: {
+                href: '/pages/wishlist.html',
+                'aria-current': activePage === 'wishlist' ? 'page' : null
+              }
             })
           ]
         })
@@ -577,7 +570,7 @@ export async function initSharedLayout(options = {}) {
 
     const headerActions = createElement('div', {
       className: 'header-actions',
-      children: [searchForm, wishlistBtn, cartBtn, accountBtn, mobileToggleBtn]
+      children: [searchForm, wishlistLink, cartLink, accountBtn, mobileToggleBtn]
     });
 
     const headerMain = createElement('div', {
@@ -609,8 +602,11 @@ export async function initSharedLayout(options = {}) {
 
     headerMount.append(headerMain, categoryStripWrapper, mobileDrawer);
 
-    // Subscribe to Auth & Cart/Wishlist state updates
-    subscribeAuthState((user) => {
+    // Subscribe to Auth & Cart/Wishlist state updates (clean up any prior mount)
+    if (typeof unsubscribeHeaderAuth === 'function') {
+      unsubscribeHeaderAuth();
+    }
+    unsubscribeHeaderAuth = subscribeAuthState((user) => {
       if (user) {
         accountLabel.textContent = `${user.fullName || user.email} · Sign Out`;
       } else {
@@ -618,10 +614,15 @@ export async function initSharedLayout(options = {}) {
       }
     });
 
-    subscribeStorefrontCounts(({ cartItemCount, wishlistItemCount }) => {
-      cartBadge.textContent = String(cartItemCount);
-      wishlistBadge.textContent = String(wishlistItemCount);
-    });
+    if (typeof unsubscribeHeaderCounts === 'function') {
+      unsubscribeHeaderCounts();
+    }
+    unsubscribeHeaderCounts = subscribeStorefrontCounts(
+      ({ cartItemCount, wishlistItemCount }) => {
+        cartBadge.textContent = String(cartItemCount);
+        wishlistBadge.textContent = String(wishlistItemCount);
+      }
+    );
   }
 
   if (footerMount) {
@@ -685,6 +686,22 @@ export async function initSharedLayout(options = {}) {
             createElement('ul', {
               className: 'footer-links',
               children: [
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Shopping Cart',
+                      attrs: { href: '/pages/cart.html' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Saved Wishlist',
+                      attrs: { href: '/pages/wishlist.html' }
+                    })
+                  ]
+                }),
                 createElement('li', {
                   children: [
                     createElement('a', {
@@ -769,14 +786,16 @@ export async function initSharedLayout(options = {}) {
     // Page controller will display its own specific error state if needed
   }
 
-  // Hydrate user session & cart/wishlist counts in background
-  hydrateAuthSession().then((user) => {
-    if (user) {
+  // Hydrate user session & optionally sync cart/wishlist counts in background
+  const authPromise = hydrateAuthSession().then((user) => {
+    if (user && !options.skipCountSync) {
       syncCartAndWishlistCounts();
     }
+    return user;
   });
 
   return {
-    categories: loadedCategories
+    categories: loadedCategories,
+    authPromise
   };
 }

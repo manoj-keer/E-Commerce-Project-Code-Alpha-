@@ -37,6 +37,15 @@ export function subscribeAuthState(listener) {
 }
 
 /**
+ * Clears in-memory authentication state (e.g., when a protected API returns 401).
+ */
+export function clearAuthSession() {
+  currentUser = null;
+  setCsrfToken(null);
+  notifyAuthListeners();
+}
+
+/**
  * Hydrates current authenticated session from `GET /api/auth/me`.
  * Returns `null` cleanly if the visitor is a guest (`401`).
  *

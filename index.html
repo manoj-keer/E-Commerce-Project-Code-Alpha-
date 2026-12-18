@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Production-grade Full-Stack E-Commerce Platform built with Vanilla ES6+, Node.js, Express.js, and PostgreSQL (Neon)."
+    />
+    <meta property="og:title" content="CodeAlpha E-Commerce Platform" />
+    <meta
+      property="og:description"
+      content="Production-grade Full-Stack E-Commerce Platform built with Vanilla ES6+, Node.js, Express.js, and PostgreSQL (Neon)."
+    />
+    <title>CodeAlpha E-Commerce Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="home">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <!-- Top Utility Bar -->
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Verified Live PostgreSQL Inventory</span>
+        <span>Cash on Delivery (COD) · HttpOnly Session Security · Zero Browser Token Storage</span>
+      </div>
+    </div>
+
+    <!-- Shared Storefront Header & Category Navigation -->
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content">
+      <!-- Editorial Hero Section -->
+      <section class="hero-section" aria-labelledby="hero-heading">
+        <div class="container hero-grid">
+          <div class="hero-content">
+            <span class="hero-eyebrow">Season I · Curated Essentials</span>
+            <h1 id="hero-heading" class="hero-title">
+              Precision-Crafted Goods for Everyday Performance.
+            </h1>
+            <p class="hero-lead">
+              Every item in the CodeAlpha E-Commerce Platform is backed by live relational inventory tracking, immutable order snapshots, and strict server-side pricing validation.
+            </p>
+            <div class="hero-actions">
+              <a href="/pages/products.html" class="btn-primary">
+                Explore Complete Catalog →
+              </a>
+              <a href="/pages/products.html?featured=true" class="btn-secondary">
+                View Featured Releases
+              </a>
+            </div>
+          </div>
+
+          <aside class="hero-showcase-card" aria-label="Storefront Live Architecture">
+            <div>
+              <span class="section-eyebrow">Live Storefront Telemetry</span>
+              <h2 class="section-title">Real-Time Catalog Synchronization</h2>
+              <p class="section-desc">
+                Powered directly by PostgreSQL (Neon) and Express REST APIs with zero hardcoded catalog fixtures.
+              </p>
+            </div>
+            <div class="hero-showcase-metrics">
+              <div class="hero-metric-item">
+                <span class="hero-metric-label">Active Categories</span>
+                <span id="hero-metric-categories" class="hero-metric-val mono-num">—</span>
+              </div>
+              <div class="hero-metric-item">
+                <span class="hero-metric-label">Published Products</span>
+                <span id="hero-metric-products" class="hero-metric-val mono-num">—</span>
+              </div>
+              <div class="hero-metric-item">
+                <span class="hero-metric-label">Checkout Mode</span>
+                <span class="hero-metric-val mono-num">COD</span>
+              </div>
+              <div class="hero-metric-item">
+                <span class="hero-metric-label">Session Guard</span>
+                <span class="hero-metric-val mono-num">HttpOnly</span>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Featured Categories Section -->
+      <section class="page-section" aria-labelledby="categories-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-eyebrow">Browse by Department</span>
+              <h2 id="categories-heading" class="section-title">Featured Categories</h2>
+            </div>
+            <a href="/pages/products.html" class="btn-ghost btn-sm">
+              View All Categories →
+            </a>
+          </div>
+          <div id="featured-categories-grid" class="categories-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Featured Products Section -->
+      <section class="page-section" aria-labelledby="featured-products-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-eyebrow">Curated Selection</span>
+              <h2 id="featured-products-heading" class="section-title">Featured Products</h2>
+              <p class="section-desc">
+                Highlighted items selected from our active product catalog.
+              </p>
+            </div>
+            <a href="/pages/products.html?featured=true" class="btn-secondary btn-sm">
+              Browse All Featured →
+            </a>
+          </div>
+          <div id="featured-products-grid" class="products-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- New Arrivals Section -->
+      <section class="page-section" aria-labelledby="new-arrivals-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-eyebrow">Latest Additions</span>
+              <h2 id="new-arrivals-heading" class="section-title">New Arrivals</h2>
+              <p class="section-desc">
+                Recently published products sorted chronologically from the database.
+              </p>
+            </div>
+            <a href="/pages/products.html?sort=newest" class="btn-secondary btn-sm">
+              Explore Full Catalog →
+            </a>
+          </div>
+          <div id="new-arrivals-grid" class="products-grid" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <!-- Trust / Benefits Section -->
+      <section class="page-section" aria-labelledby="trust-heading">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-eyebrow">Platform Standards</span>
+              <h2 id="trust-heading" class="section-title">Built for Integrity &amp; Reliability</h2>
+            </div>
+          </div>
+          <div class="trust-grid">
+            <article class="trust-card">
+              <span class="trust-icon" aria-hidden="true">01</span>
+              <h3 class="trust-title">Live Inventory Verification</h3>
+              <p class="trust-desc">
+                Every product card and detail view reflects real PostgreSQL stock quantities with row-level reservation integrity.
+              </p>
+            </article>
+            <article class="trust-card">
+              <span class="trust-icon" aria-hidden="true">02</span>
+              <h3 class="trust-title">Authoritative Server Pricing</h3>
+              <p class="trust-desc">
+                All prices, compare-at offers, and line totals are computed and validated strictly on the backend.
+              </p>
+            </article>
+            <article class="trust-card">
+              <span class="trust-icon" aria-hidden="true">03</span>
+              <h3 class="trust-title">Zero Token Exposure</h3>
+              <p class="trust-desc">
+                Customer sessions use HttpOnly cookies and HMAC CSRF tokens—never storing credentials in localStorage.
+              </p>
+            </article>
+            <article class="trust-card">
+              <span class="trust-icon" aria-hidden="true">04</span>
+              <h3 class="trust-title">Cash on Delivery (COD)</h3>
+              <p class="trust-desc">
+                Transparent order fulfillment with verifiable order numbers and status tracking from placement to delivery.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Newsletter Section (Clearly Marked as Informational / Unavailable Endpoint) -->
+      <section class="page-section" aria-labelledby="newsletter-heading">
+        <div class="container">
+          <div class="newsletter-banner">
+            <div>
+              <span class="section-eyebrow">Release Dispatch</span>
+              <h2 id="newsletter-heading" class="section-title">
+                Catalog Release Notifications
+              </h2>
+              <p class="section-desc">
+                Email newsletter dispatch is currently in informational preview mode (no backend subscription endpoint is enabled in this build). Browse the live catalog anytime for new arrivals.
+              </p>
+            </div>
+            <div>
+              <span class="newsletter-status-tag">
+                Informational Preview · Subscription API Disabled
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Shared Storefront Footer -->
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

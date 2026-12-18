@@ -5,6 +5,7 @@
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 -- 0. SCHEMA MIGRATIONS TRACKING TABLE (Managed automatically by migration runner)
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -594,6 +595,10 @@ CREATE INDEX idx_products_category_active_price ON products (category_id, is_act
 CREATE INDEX idx_products_active_created_at ON products (created_at DESC) WHERE is_active = TRUE;
 CREATE INDEX idx_products_featured_active ON products (is_featured, created_at DESC) WHERE is_active = TRUE;
 CREATE INDEX idx_products_stock_active ON products (stock_quantity ASC, is_active);
+CREATE INDEX idx_products_name_trgm ON products USING gin (name gin_trgm_ops);
+CREATE INDEX idx_products_sku_trgm ON products USING gin (sku gin_trgm_ops);
+CREATE INDEX idx_products_description_trgm ON products USING gin (description gin_trgm_ops);
+CREATE INDEX idx_products_active_price_created ON products (is_active, price, created_at DESC);
 CREATE INDEX idx_product_images_product_order ON product_images (product_id, display_order ASC);
 CREATE UNIQUE INDEX idx_product_images_single_primary ON product_images (product_id) WHERE is_primary = TRUE;
 CREATE INDEX idx_addresses_user_id ON addresses (user_id);

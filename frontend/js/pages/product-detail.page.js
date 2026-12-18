@@ -15,6 +15,10 @@ import {
   fetchProductBySlug
 } from '../services/catalog.service.js';
 import {
+  fetchProductReviews,
+  submitProductReview
+} from '../services/review.service.js';
+import {
   clearChildren,
   createElement,
   generateProductPlaceholderDataUrl,
@@ -468,17 +472,171 @@ export async function loadRelatedProducts(container, currentProduct) {
   }
 }
 
+export async function renderProductReviewsSection(container, product, user) {
+  if (!container) return;
+  clearChildren(container);
+
+  let reviewsData = { reviews: [], averageRating: 0, totalReviews: 0 };
+  try {
+    reviewsData = await fetchProductReviews(product.id);
+  } catch {
+    // fallback
+  }
+
+  const { reviews = [], averageRating = 0, totalReviews = 0 } = reviewsData;
+
+  const headerRow = createElement('div', {
+    className: 'section-header',
+    children: [
+      createElement('div', {
+        children: [
+          createElement('span', { className: 'section-eyebrow', text: 'Customer Feedback' }),
+          createElement('h2', { className: 'section-title', text: 'Reviews & Ratings' })
+        ]
+      }),
+      createElement('div', {
+        className: 'pdp-rating-summary-badge',
+        text: `★ ${Number(averageRating).toFixed(1)} / 5.0 (${totalReviews} review${totalReviews === 1 ? '' : 's'})`
+      })
+    ]
+  });
+
+  const reviewsListEl = createElement('div', {
+    className: 'reviews-list',
+    children: reviews.length === 0 ? [
+      createElement('p', { className: 'state-message', text: 'No reviews for this product yet. Be the first to share your experience!' })
+    ] : reviews.map((r) => {
+      const stars = '★'.repeat(r.rating) + '☆'.repeat(5 - r.rating);
+      const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : '';
+      return createElement('article', {
+        className: 'review-card',
+        children: [
+          createElement('div', {
+            className: 'review-card-header',
+            children: [
+              createElement('span', { className: 'review-stars', text: stars }),
+              r.isVerifiedPurchase ? createElement('span', { className: 'badge badge-featured', text: 'Verified Purchase' }) : null
+            ]
+          }),
+          r.title ? createElement('h3', { className: 'review-title', text: r.title }) : null,
+          r.reviewText ? createElement('p', { className: 'review-text', text: r.reviewText }) : null,
+          createElement('div', {
+            className: 'review-meta',
+            text: `${r.userName || 'Customer'} · ${dateStr}`
+          })
+        ]
+      });
+    })
+  });
+
+  const formMount = createElement('div', { className: 'review-form-wrapper' });
+  if (!user) {
+    const signinBtn = createElement('button', {
+      className: 'btn-secondary btn-sm',
+      text: 'Sign In to Write a Review',
+      attrs: { type: 'button' }
+    });
+    signinBtn.addEventListener('click', () => openAuthModal('Sign in to submit a product review.'));
+    formMount.appendChild(signinBtn);
+  } else {
+    const ratingSelect = createElement('select', {
+      className: 'form-input',
+      attrs: { id: 'review-rating-select', name: 'rating', required: true },
+      children: [
+        createElement('option', { text: '5 Stars — Excellent', attrs: { value: '5', selected: true } }),
+        createElement('option', { text: '4 Stars — Very Good', attrs: { value: '4' } }),
+        createElement('option', { text: '3 Stars — Average', attrs: { value: '3' } }),
+        createElement('option', { text: '2 Stars — Below Average', attrs: { value: '2' } }),
+        createElement('option', { text: '1 Star — Poor', attrs: { value: '1' } })
+      ]
+    });
+
+    const titleInput = createElement('input', {
+      className: 'form-input',
+      attrs: { type: 'text', id: 'review-title-input', placeholder: 'Review title (optional)', maxlength: '100' }
+    });
+
+    const textTextarea = createElement('textarea', {
+      className: 'form-input',
+      attrs: { id: 'review-text-textarea', placeholder: 'Write your detailed review here...', rows: '3', maxlength: '1000' }
+    });
+
+    const errorMsg = createElement('p', { className: 'form-error-msg hidden', attrs: { role: 'alert' } });
+
+    const submitBtn = createElement('button', {
+      className: 'btn-primary btn-sm',
+      text: 'Submit Review',
+      attrs: { type: 'submit' }
+    });
+
+    const form = createElement('form', {
+      className: 'review-form',
+      attrs: { novalidate: true },
+      children: [
+        createElement('h3', { className: 'detail-section-heading', text: 'Write a Review' }),
+        createElement('div', {
+          className: 'form-field',
+          children: [createElement('label', { className: 'form-label', text: 'Rating *', attrs: { for: 'review-rating-select' } }), ratingSelect]
+        }),
+        createElement('div', {
+          className: 'form-field',
+          children: [createElement('label', { className: 'form-label', text: 'Review Title', attrs: { for: 'review-title-input' } }), titleInput]
+        }),
+        createElement('div', {
+          className: 'form-field',
+          children: [createElement('label', { className: 'form-label', text: 'Review Comments', attrs: { for: 'review-text-textarea' } }), textTextarea]
+        }),
+        errorMsg,
+        submitBtn
+      ]
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      errorMsg.classList.add('hidden');
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting...';
+
+      try {
+        await submitProductReview(product.id, {
+          rating: Number(ratingSelect.value),
+          title: titleInput.value,
+          reviewText: textTextarea.value
+        });
+        showToast({
+          title: 'Review Submitted',
+          message: 'Your review has been submitted successfully.',
+          type: 'success'
+        });
+        await renderProductReviewsSection(container, product, user);
+      } catch (err) {
+        errorMsg.textContent = err?.message || 'Unable to submit review.';
+        errorMsg.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit Review';
+      }
+    });
+
+    formMount.appendChild(form);
+  }
+
+  container.append(headerRow, reviewsListEl, formMount);
+}
+
 /**
  * Initializes the Product Details Page (`/frontend/pages/product.html`).
  */
 export async function initProductDetailPage() {
   const slug = getRequestedProductSlug();
   const detailMount = document.getElementById('product-detail-mount');
+  const reviewsMount = document.getElementById('product-reviews-mount');
   const relatedGrid = document.getElementById('related-products-grid');
   const breadcrumbCategoryEl = document.getElementById('pdp-breadcrumb-category');
   const breadcrumbProductEl = document.getElementById('pdp-breadcrumb-product');
 
-  await initSharedLayout({ activePage: 'product-detail' });
+  const layout = await initSharedLayout({ activePage: 'product-detail' });
+  const currentUser = await layout.authPromise;
 
   if (!detailMount) return;
 
@@ -529,6 +687,7 @@ export async function initProductDetailPage() {
       }
 
       renderProductDetailView(detailMount, product);
+      await renderProductReviewsSection(reviewsMount, product, currentUser);
       await loadRelatedProducts(relatedGrid, product);
       await initReviewSection({
         product,

@@ -636,3 +636,71 @@
 .order-cancel-textarea:focus {
   border-color: var(--text-primary);
 }
+
+/* ==========================================================================
+   Checkout Coupon Application (POST /api/coupons/validate preview)
+   ========================================================================== */
+.checkout-coupon-block {
+  margin-top: 1rem;
+  padding-top: 0.875rem;
+  border-top: 1px dashed var(--color-border, #d8d3cb);
+}
+
+.checkout-coupon-label {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--color-text-muted, #6b675f);
+  margin-bottom: 0.4rem;
+}
+
+.checkout-coupon-row {
+  display: flex;
+  gap: 0.5rem;
+  align-items: stretch;
+}
+
+.checkout-coupon-input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  font-size: 0.875rem;
+  font-family: inherit;
+  border: 1px solid var(--color-border, #d8d3cb);
+  border-radius: 6px;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #26221c);
+}
+
+.checkout-coupon-input:focus {
+  outline: 2px solid var(--color-accent, #b45309);
+  outline-offset: 1px;
+}
+
+.checkout-coupon-applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-success-border, #a7d7b4);
+  background: var(--color-success-bg, #eefaf1);
+  border-radius: 8px;
+}
+
+.checkout-coupon-code {
+  font-weight: 700;
+  font-size: 0.875rem;
+  letter-spacing: 0.04em;
+  color: var(--color-success-text, #186a3b);
+}
+
+.checkout-coupon-status {
+  flex: 1;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted, #6b675f);
+}
+
+.checkout-coupon-remove {
+  margin-left: auto;
+}

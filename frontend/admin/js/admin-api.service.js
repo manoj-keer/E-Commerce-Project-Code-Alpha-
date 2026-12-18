@@ -521,3 +521,98 @@ export async function adjustProductInventory(productId, payload, options = {}) {
   });
   return res.data || {};
 }
+
+// ============================================================================
+// Coupon Management (backend/src/routes/coupon.routes.js)
+// ============================================================================
+
+export async function fetchAdminCoupons(params = {}, options = {}) {
+  const res = await apiRequest('/api/admin/coupons', {
+    method: 'GET',
+    query: {
+      page: params.page || 1,
+      limit: params.limit || 20,
+      search: params.search,
+      status: params.status
+    },
+    fetchImpl: options.fetchImpl
+  });
+  return res.data || { coupons: [], pagination: {} };
+}
+
+export async function createAdminCoupon(payload, options = {}) {
+  const res = await apiRequest('/api/admin/coupons', {
+    method: 'POST',
+    body: payload,
+    fetchImpl: options.fetchImpl
+  });
+  return res.data?.coupon || null;
+}
+
+export async function updateAdminCoupon(couponId, payload, options = {}) {
+  const safeId = encodeURIComponent(String(couponId || '').trim());
+  const res = await apiRequest(`/api/admin/coupons/${safeId}`, {
+    method: 'PATCH',
+    body: payload,
+    fetchImpl: options.fetchImpl
+  });
+  return res.data?.coupon || null;
+}
+
+export async function activateAdminCoupon(couponId, options = {}) {
+  const safeId = encodeURIComponent(String(couponId || '').trim());
+  const res = await apiRequest(`/api/admin/coupons/${safeId}/activate`, {
+    method: 'POST',
+    fetchImpl: options.fetchImpl
+  });
+  return res.data?.coupon || null;
+}
+
+export async function deactivateAdminCoupon(couponId, options = {}) {
+  const safeId = encodeURIComponent(String(couponId || '').trim());
+  const res = await apiRequest(`/api/admin/coupons/${safeId}/deactivate`, {
+    method: 'POST',
+    fetchImpl: options.fetchImpl
+  });
+  return res.data?.coupon || null;
+}
+
+export async function deleteAdminCoupon(couponId, options = {}) {
+  const safeId = encodeURIComponent(String(couponId || '').trim());
+  const res = await apiRequest(`/api/admin/coupons/${safeId}`, {
+    method: 'DELETE',
+    fetchImpl: options.fetchImpl
+  });
+  return res.data || { deleted: true };
+}
+
+// ============================================================================
+// Review Moderation (backend/src/routes/review.routes.js)
+// ============================================================================
+
+export async function fetchAdminReviews(params = {}, options = {}) {
+  const res = await apiRequest('/api/admin/reviews', {
+    method: 'GET',
+    query: {
+      page: params.page || 1,
+      limit: params.limit || 20,
+      status: params.status,
+      search: params.search
+    },
+    fetchImpl: options.fetchImpl
+  });
+  return res.data || { items: [], pagination: {} };
+}
+
+export async function moderateAdminReview(reviewId, payload, options = {}) {
+  const safeId = encodeURIComponent(String(reviewId || '').trim());
+  const res = await apiRequest(`/api/admin/reviews/${safeId}/status`, {
+    method: 'PATCH',
+    body: {
+      status: payload.status,
+      moderationNote: payload.moderationNote || null
+    },
+    fetchImpl: options.fetchImpl
+  });
+  return res.data?.review || null;
+}

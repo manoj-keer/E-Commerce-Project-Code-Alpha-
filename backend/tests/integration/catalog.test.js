@@ -1533,7 +1533,7 @@ describe('Prompt 05 — Product Catalog, Categories, Images & Inventory Manageme
         if (sql.includes('FROM product_images')) {
           return { rows: [] };
         }
-        if (sql.includes('COUNT(*)')) {
+        if (sql.includes('COUNT(*)') && sql.includes('total_items')) {
           return { rows: [{ total_items: 0 }] };
         }
         return { rows: [] };

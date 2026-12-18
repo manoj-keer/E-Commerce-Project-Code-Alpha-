@@ -307,11 +307,112 @@ export function createAuthService({ env, authRepository }) {
     return { revokedCount };
   }
 
+  /**
+   * Returns the authenticated customer's safe profile fields.
+   * Never exposes password hashes, sessions, tokens, or secrets.
+   */
+  async function getProfile(user) {
+    const userRow = await authRepository.findUserById(user.id);
+    if (!userRow) {
+      throw new AppError('Account not found', 404, { code: 'USER_NOT_FOUND' });
+    }
+    return { user: formatSafeUser(userRow) };
+  }
+
+  /**
+   * Updates permitted profile fields only (currently `fullName`).
+   * Mass-assignment of role / is_active / email / password is blocked by the
+   * strict Zod schema AND by this repository method's fixed UPDATE columns.
+   * Email changes are NOT supported in this release (no verification flow).
+   */
+  async function updateProfile(user, { fullName }, { requestId } = {}) {
+    const updated = await authRepository.updateUserProfile({
+      userId: user.id,
+      fullName: fullName.trim()
+    });
+    if (!updated) {
+      throw new AppError('Account not found or inactive', 404, {
+        code: 'USER_NOT_FOUND'
+      });
+    }
+
+    logger.info('SECURITY_EVENT: PROFILE_UPDATED', {
+      requestId,
+      userId: user.id,
+      fields: ['fullName']
+    });
+
+    return { user: formatSafeUser(updated) };
+  }
+
+  /**
+   * Changes the password after verifying the CURRENT password with
+   * timing-safe Argon2id, then invalidates every OTHER refresh session
+   * (the caller's current session stays alive; all other devices must
+   * re-authenticate).
+   */
+  async function changePassword(
+    user,
+    { currentPassword, newPassword },
+    { currentSessionId = null, requestId } = {}
+  ) {
+    const credentials = await authRepository.findUserCredentialsById(user.id);
+    if (!credentials || !credentials.is_active) {
+      throw new AppError('Account not found or inactive', 404, {
+        code: 'USER_NOT_FOUND'
+      });
+    }
+
+    const currentValid = await verifyPasswordTimingSafe(
+      credentials.password_hash,
+      currentPassword
+    );
+    if (!currentValid) {
+      throw new AppError('Current password is incorrect', 400, {
+        code: 'CURRENT_PASSWORD_INVALID'
+      });
+    }
+
+    if (currentPassword === newPassword) {
+      throw new AppError('New password must differ from the current password', 400, {
+        code: 'PASSWORD_UNCHANGED'
+      });
+    }
+
+    const newPasswordHash = await hashPassword(newPassword);
+    const updated = await authRepository.changeUserPassword({
+      userId: user.id,
+      passwordHash: newPasswordHash
+    });
+    if (!updated) {
+      throw new AppError('Account not found or inactive', 404, {
+        code: 'USER_NOT_FOUND'
+      });
+    }
+
+    const revokedSessionsCount = await authRepository.revokeAllUserSessions(
+      user.id,
+      'PASSWORD_CHANGED',
+      { exceptSessionId: currentSessionId }
+    );
+
+    logger.info('SECURITY_EVENT: PASSWORD_CHANGED', {
+      requestId,
+      userId: user.id,
+      revokedSessionsCount
+    });
+
+    return { revokedSessionsCount };
+  }
+
   return {
     registerCustomer,
     loginCustomer,
     refreshSession,
     logoutCurrentSession,
-    logoutAllSessions
+    logoutAllSessions,
+    getProfile,
+    updateProfile,
+    changePassword
   };
 }

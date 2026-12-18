@@ -26,6 +26,7 @@ import {
   hasValidCompareAtPrice
 } from '../utils/formatters.js';
 import { validatePurchaseQuantity } from '../utils/validators.js';
+import { initReviewSection } from '../components/review-section.js';
 
 /**
  * Extracts the product slug from `?slug=...` query parameter.
@@ -529,6 +530,10 @@ export async function initProductDetailPage() {
 
       renderProductDetailView(detailMount, product);
       await loadRelatedProducts(relatedGrid, product);
+      await initReviewSection({
+        product,
+        onRequireAuth: (message) => openAuthModal(message)
+      });
     } catch (err) {
       if (err?.status === 404) {
         renderEmptyState(detailMount, {

@@ -213,6 +213,9 @@ CREATE TABLE coupons (
   starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   expires_at TIMESTAMPTZ NOT NULL,
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  per_user_usage_limit INTEGER,
+  applies_to_product_ids UUID[],
+  applies_to_category_ids UUID[],
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 
@@ -237,7 +240,10 @@ CREATE TABLE coupons (
     used_count >= 0
     AND (usage_limit IS NULL OR used_count <= usage_limit)
   ),
-  CONSTRAINT chk_coupons_valid_period CHECK (expires_at > starts_at)
+  CONSTRAINT chk_coupons_valid_period CHECK (expires_at > starts_at),
+  CONSTRAINT chk_coupons_per_user_usage_limit_positive CHECK (
+    per_user_usage_limit IS NULL OR per_user_usage_limit > 0
+  )
 );
 
 CREATE TRIGGER set_coupons_updated_at
@@ -393,7 +399,11 @@ CREATE TABLE reviews (
   user_id UUID NOT NULL,
   product_id UUID NOT NULL,
   rating SMALLINT NOT NULL,
+  title VARCHAR(100),
   review_text TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  moderation_note VARCHAR(250),
+  moderated_at TIMESTAMPTZ,
   is_verified_purchase BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -403,7 +413,13 @@ CREATE TABLE reviews (
   CONSTRAINT fk_reviews_product
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
   CONSTRAINT uq_reviews_user_product UNIQUE (user_id, product_id),
-  CONSTRAINT chk_reviews_rating_range CHECK (rating BETWEEN 1 AND 5)
+  CONSTRAINT chk_reviews_rating_range CHECK (rating BETWEEN 1 AND 5),
+  CONSTRAINT chk_reviews_status_valid CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  CONSTRAINT chk_reviews_title_length CHECK (title IS NULL OR char_length(btrim(title)) >= 3),
+  CONSTRAINT chk_reviews_moderation_fields CHECK (
+    (status = 'PENDING' AND moderated_at IS NULL)
+    OR (status <> 'PENDING' AND moderated_at IS NOT NULL)
+  )
 );
 
 CREATE TRIGGER set_reviews_updated_at
@@ -456,7 +472,8 @@ CREATE TABLE auth_sessions (
       'ROTATED',
       'REUSE_DETECTED',
       'EXPIRED',
-      'ACCOUNT_INACTIVE'
+      'ACCOUNT_INACTIVE',
+      'PASSWORD_CHANGED'
     )
   )
 );
@@ -527,11 +544,47 @@ CREATE TABLE admin_audit_logs (
         'CATEGORY',
         'INVENTORY',
         'ORDER',
-        'CUSTOMER'
+        'CUSTOMER',
+        'COUPON',
+        'REVIEW'
       )
     ),
   CONSTRAINT chk_admin_audit_logs_metadata_object
     CHECK (jsonb_typeof(metadata) = 'object')
+);
+
+-- 13C. COUPON REDEMPTIONS (Migration 009)
+CREATE TABLE coupon_redemptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  coupon_id UUID NOT NULL,
+  user_id UUID NOT NULL,
+  order_id UUID NOT NULL,
+  discount_amount NUMERIC(12, 2) NOT NULL DEFAULT 0.00,
+  redeemed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+  CONSTRAINT fk_coupon_redemptions_coupon
+    FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_coupon_redemptions_user
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_coupon_redemptions_order
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+  CONSTRAINT uq_coupon_redemptions_order UNIQUE (order_id),
+  CONSTRAINT chk_coupon_redemptions_discount_non_negative
+    CHECK (discount_amount >= 0)
+);
+
+-- 13D. RATE LIMIT COUNTERS (Migration 011)
+CREATE TABLE rate_limit_counters (
+  scope VARCHAR(64) NOT NULL,
+  key_hash VARCHAR(64) NOT NULL,
+  hits INTEGER NOT NULL DEFAULT 0,
+  reset_at TIMESTAMPTZ NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (scope, key_hash),
+
+  CONSTRAINT chk_rate_limit_hits_non_negative CHECK (hits >= 0),
+  CONSTRAINT chk_rate_limit_key_hash_len CHECK (char_length(key_hash) = 64),
+  CONSTRAINT chk_rate_limit_scope_len CHECK (char_length(scope) >= 1 AND char_length(scope) <= 64)
 );
 
 -- 14. INDEXES
@@ -565,3 +618,9 @@ CREATE INDEX idx_order_status_history_order_created_at ON order_status_history (
 CREATE INDEX idx_admin_audit_logs_created_at ON admin_audit_logs (created_at DESC, id DESC);
 CREATE INDEX idx_admin_audit_logs_actor_created_at ON admin_audit_logs (actor_user_id, created_at DESC);
 CREATE INDEX idx_admin_audit_logs_entity ON admin_audit_logs (target_entity_type, target_entity_id, created_at DESC);
+CREATE INDEX idx_coupon_redemptions_coupon_user ON coupon_redemptions (coupon_id, user_id);
+CREATE INDEX idx_coupon_redemptions_redeemed_at ON coupon_redemptions (redeemed_at);
+CREATE INDEX idx_reviews_product_status_created ON reviews (product_id, status, created_at DESC);
+CREATE INDEX idx_reviews_user_status ON reviews (user_id, status);
+CREATE INDEX idx_reviews_status_created ON reviews (status, created_at DESC);
+CREATE INDEX idx_rate_limit_counters_reset_at ON rate_limit_counters (reset_at);

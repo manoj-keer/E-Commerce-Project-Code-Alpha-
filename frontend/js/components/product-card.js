@@ -181,6 +181,32 @@ export function createProductCard(product, options = {}) {
         ]
       }),
       createElement('div', {
+        className: 'product-card-rating',
+        attrs: {
+          'aria-label':
+            Number(product.reviewCount) > 0
+              ? `Rated ${Number(product.averageRating).toFixed(1)} out of 5 from ${Number(product.reviewCount)} review${Number(product.reviewCount) === 1 ? '' : 's'}`
+              : 'No reviews yet'
+        },
+        children: [
+          createElement('span', {
+            className: 'product-card-rating-stars',
+            'aria-hidden': 'true',
+            text:
+              Number(product.reviewCount) > 0
+                ? `${'★'.repeat(Math.round(Number(product.averageRating) || 0))}${'☆'.repeat(5 - Math.round(Number(product.averageRating) || 0))}`
+                : '☆☆☆☆☆'
+          }),
+          createElement('span', {
+            className: 'product-card-rating-count',
+            text:
+              Number(product.reviewCount) > 0
+                ? `${Number(product.averageRating).toFixed(1)} (${Number(product.reviewCount)})`
+                : 'No reviews yet'
+          })
+        ]
+      }),
+      createElement('div', {
         className: 'product-card-footer',
         children: [
           createElement('div', {

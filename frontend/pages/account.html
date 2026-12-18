@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="View and update your customer profile, change your password, and jump to saved addresses, order history, and wishlist — CodeAlpha E-Commerce Platform."
+    />
+    <title>My Account — CodeAlpha E-Commerce Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/pages/account.css" />
+    <script type="module" src="/js/main.js"></script>
+  </head>
+  <body data-page="account">
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container account-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">My Account</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Customer Account</span>
+          <h1 class="section-title">My Account</h1>
+          <p id="account-page-subtitle" class="section-desc" aria-live="polite">
+            Loading your account…
+          </p>
+        </div>
+        <div class="page-header-actions">
+          <a href="/pages/orders.html" class="btn-secondary btn-sm">Order History</a>
+          <a href="/pages/wishlist.html" class="btn-secondary btn-sm">Wishlist</a>
+          <a href="/pages/products.html" class="btn-primary btn-sm">Browse Catalog</a>
+        </div>
+      </div>
+
+      <!-- Guest sign-in gate (rendered when unauthenticated) -->
+      <div id="account-state-mount" class="account-state-mount"></div>
+
+      <!-- Authenticated account workspace -->
+      <div id="account-workspace" class="account-workspace hidden">
+        <div class="account-grid">
+          <section
+            class="account-card"
+            aria-labelledby="account-profile-heading"
+          >
+            <h2 id="account-profile-heading" class="account-card-heading">
+              Profile Information
+            </h2>
+            <dl class="account-facts">
+              <div class="account-fact">
+                <dt>Full name</dt>
+                <dd id="account-fact-name">—</dd>
+              </div>
+              <div class="account-fact">
+                <dt>Email</dt>
+                <dd id="account-fact-email">—</dd>
+              </div>
+              <div class="account-fact">
+                <dt>Account type</dt>
+                <dd id="account-fact-role">—</dd>
+              </div>
+              <div class="account-fact">
+                <dt>Member since</dt>
+                <dd id="account-fact-joined">—</dd>
+              </div>
+            </dl>
+            <p class="account-note">
+              Email changes are not available in this release (verification
+              flow not yet implemented).
+            </p>
+
+            <form id="account-profile-form" class="account-form" novalidate>
+              <div class="account-field">
+                <label for="account-full-name">Full name</label>
+                <input
+                  type="text"
+                  id="account-full-name"
+                  name="fullName"
+                  maxlength="150"
+                  autocomplete="name"
+                  required
+                  aria-describedby="account-profile-feedback"
+                />
+              </div>
+              <div
+                id="account-profile-feedback"
+                class="account-feedback"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <button
+                type="submit"
+                id="account-profile-save-btn"
+                class="btn-primary btn-sm"
+              >
+                Save Changes
+              </button>
+            </form>
+          </section>
+
+          <section
+            class="account-card"
+            aria-labelledby="account-password-heading"
+          >
+            <h2 id="account-password-heading" class="account-card-heading">
+              Change Password
+            </h2>
+            <p class="account-note">
+              Changing your password signs out every other device; this session
+              stays active.
+            </p>
+            <form id="account-password-form" class="account-form" novalidate>
+              <div class="account-field">
+                <label for="account-current-password">Current password</label>
+                <input
+                  type="password"
+                  id="account-current-password"
+                  name="currentPassword"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <div class="account-field">
+                <label for="account-new-password">New password</label>
+                <input
+                  type="password"
+                  id="account-new-password"
+                  name="newPassword"
+                  autocomplete="new-password"
+                  minlength="8"
+                  required
+                  aria-describedby="account-password-rules"
+                />
+                <small id="account-password-rules" class="account-field-hint"
+                  >At least 8 characters, including a letter and a number.</small
+                >
+              </div>
+              <div
+                id="account-password-feedback"
+                class="account-feedback"
+                role="status"
+                aria-live="polite"
+              ></div>
+              <button
+                type="submit"
+                id="account-password-save-btn"
+                class="btn-primary btn-sm"
+              >
+                Update Password
+              </button>
+            </form>
+          </section>
+
+          <section
+            class="account-card account-card--wide"
+            aria-labelledby="account-addresses-heading"
+          >
+            <div class="account-card-header-row">
+              <h2 id="account-addresses-heading" class="account-card-heading">
+                Saved Delivery Addresses
+              </h2>
+              <a href="/pages/checkout.html" class="btn-secondary btn-sm"
+                >Add or Edit at Checkout</a
+              >
+            </div>
+            <div
+              id="account-addresses-list"
+              class="account-addresses"
+              aria-live="polite"
+            ></div>
+          </section>
+
+          <section
+            class="account-card account-card--wide"
+            aria-labelledby="account-quicklinks-heading"
+          >
+            <h2 id="account-quicklinks-heading" class="account-card-heading">
+              Quick Links
+            </h2>
+            <div class="account-quicklinks">
+              <a href="/pages/orders.html" class="account-quicklink"
+                >Order History &amp; Cancellations</a
+              >
+              <a href="/pages/wishlist.html" class="account-quicklink"
+                >Saved Wishlist</a
+              >
+              <a href="/pages/cart.html" class="account-quicklink"
+                >Shopping Cart</a
+              >
+              <a href="/pages/products.html" class="account-quicklink"
+                >Browse Catalog</a
+              >
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+  </body>
+</html>

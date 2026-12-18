@@ -9,7 +9,9 @@ export const AUDIT_ENTITY_TYPES = Object.freeze([
   'CATEGORY',
   'INVENTORY',
   'ORDER',
-  'CUSTOMER'
+  'CUSTOMER',
+  'COUPON',
+  'REVIEW'
 ]);
 
 export const INVENTORY_REFERENCE_TYPES = Object.freeze([

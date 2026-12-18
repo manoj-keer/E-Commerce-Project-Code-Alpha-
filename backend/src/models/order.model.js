@@ -5,6 +5,11 @@ import {
 } from '../services/order-state-machine.js';
 import { AppError } from '../utils/app-error.js';
 import { fromIntegerCents, toIntegerCents, withTransaction } from './base.model.js';
+import {
+  recordCouponRedemption,
+  restoreCouponUsageForOrder,
+  validateCouponForCheckout
+} from './coupon.model.js';
 
 /**
  * Generates a unique, human-readable order number (`ORD-YYYYMMDD-XXXXXXXX`).
@@ -22,14 +27,20 @@ export function generateOrderNumber() {
  * (`userId`, `addressId`, `paymentMethod`) to detect idempotency key reuse across
  * materially different checkout payloads.
  *
- * @param {{ userId: string, addressId: string, paymentMethod: string }} input
+ * @param {{ userId: string, addressId: string, paymentMethod: string, couponCode?: string|null }} input
  * @returns {string}
  */
-export function computeCheckoutPayloadHash({ userId, addressId, paymentMethod = 'COD' }) {
+export function computeCheckoutPayloadHash({
+  userId,
+  addressId,
+  paymentMethod = 'COD',
+  couponCode = null
+}) {
   const canonical = JSON.stringify({
     userId,
     addressId,
-    paymentMethod
+    paymentMethod,
+    couponCode: couponCode || null
   });
   return crypto.createHash('sha256').update(canonical, 'utf8').digest('hex');
 }
@@ -269,7 +280,8 @@ export function createPgOrderRepository(pool) {
   async function validateCheckoutState({
     userId,
     addressId,
-    paymentMethod = 'COD'
+    paymentMethod = 'COD',
+    couponCode = null
   }) {
     // 1. Verify delivery address exists and belongs to the authenticated user
     const addressResult = await pool.query(
@@ -303,6 +315,7 @@ export function createPgOrderRepository(pool) {
          ci.product_id,
          ci.quantity,
          ci.added_unit_price,
+         p.category_id,
          p.name AS product_name,
          p.slug AS product_slug,
          p.sku AS product_sku,
@@ -384,6 +397,7 @@ export function createPgOrderRepository(pool) {
       validatedItems.push({
         cartItemId: row.id,
         productId: row.product_id,
+        categoryId: row.category_id,
         productName: row.product_name,
         productSlug: row.product_slug,
         sku: row.product_sku,
@@ -420,6 +434,31 @@ export function createPgOrderRepository(pool) {
       country: addressRow.country
     };
 
+    let couponPreview = null;
+
+    if (issues.length === 0 && couponCode) {
+      const couponResult = await validateCouponForCheckout(pool, {
+        couponCode,
+        userId,
+        subtotalCents,
+        items: validatedItems.map((item) => ({
+          productId: item.productId,
+          categoryId: item.categoryId,
+          lineTotalCents: toIntegerCents(item.lineTotal)
+        }))
+      });
+
+      couponPreview = {
+        code: couponResult.coupon.code,
+        discountType: couponResult.coupon.discount_type,
+        discountAmount: fromIntegerCents(couponResult.discountCents)
+      };
+      summary.discountAmount = fromIntegerCents(couponResult.discountCents);
+      summary.totalAmount = fromIntegerCents(
+        subtotalCents - couponResult.discountCents
+      );
+    }
+
     if (issues.length > 0) {
       const hasInactive = issues.some((i) => i.type === 'PRODUCT_INACTIVE');
       const hasStockIssue = issues.some((i) => i.type === 'INSUFFICIENT_STOCK');
@@ -449,7 +488,8 @@ export function createPgOrderRepository(pool) {
       checkoutReady: true,
       address: addressSnapshot,
       items: validatedItems,
-      summary
+      summary,
+      coupon: couponPreview
     };
   }
 
@@ -477,10 +517,11 @@ export function createPgOrderRepository(pool) {
     userId,
     addressId,
     paymentMethod = 'COD',
-    idempotencyKey = null
+    idempotencyKey = null,
+    couponCode = null
   }) {
     const payloadHash = idempotencyKey
-      ? computeCheckoutPayloadHash({ userId, addressId, paymentMethod })
+      ? computeCheckoutPayloadHash({ userId, addressId, paymentMethod, couponCode })
       : null;
 
     try {
@@ -600,6 +641,7 @@ export function createPgOrderRepository(pool) {
            p.sku,
            p.price,
            p.stock_quantity,
+           p.category_id,
            p.is_active AS product_is_active,
            c.is_active AS category_is_active,
            (
@@ -680,17 +722,38 @@ export function createPgOrderRepository(pool) {
 
         preparedLineItems.push({
           productId: product.id,
+          categoryId: product.category_id,
           productNameSnapshot: product.name,
           skuSnapshot: product.sku,
           imageUrlSnapshot: product.primary_image_url ?? null,
           unitPrice: fromIntegerCents(currentUnitCents),
           quantity,
           previousStock: availableStock,
-          lineTotal: fromIntegerCents(lineTotalCents)
+          lineTotal: fromIntegerCents(lineTotalCents),
+          lineTotalCents
         });
       }
 
-      const discountCents = 0;
+      //7. Validate the coupon under the checkout transaction lock and compute
+      //    the server-authoritative discount (never trusts client totals).
+      let discountCents = 0;
+      let appliedCouponId = null;
+
+      if (couponCode) {
+        const couponResult = await validateCouponForCheckout(client, {
+          couponCode,
+          userId,
+          subtotalCents,
+          items: preparedLineItems.map((line) => ({
+            productId: line.productId,
+            categoryId: line.categoryId,
+            lineTotalCents: line.lineTotalCents
+          }))
+        });
+        discountCents = couponResult.discountCents;
+        appliedCouponId = couponResult.couponId;
+      }
+
       const shippingCents = 0;
       const totalCents = subtotalCents - discountCents + shippingCents;
       const orderNumber = generateOrderNumber();
@@ -709,13 +772,14 @@ export function createPgOrderRepository(pool) {
            payment_method,
            payment_status,
            order_status,
+           coupon_id,
            idempotency_key,
            idempotency_payload_hash
          )
          VALUES (
            $1, $2, $3::jsonb, $4,
            $5::numeric, $6::numeric, $7::numeric, $8::numeric,
-           $9, 'PENDING', 'PENDING', $10, $11
+           $9, 'PENDING', 'PENDING', $10, $11, $12
          )
          RETURNING id`,
         [
@@ -728,12 +792,23 @@ export function createPgOrderRepository(pool) {
           fromIntegerCents(shippingCents),
           fromIntegerCents(totalCents),
           paymentMethod,
+          appliedCouponId,
           idempotencyKey,
           payloadHash
         ]
       );
 
       const orderId = orderInsertRes.rows[0].id;
+
+      //8. Record coupon redemption + consume global/per-user usage (same tx)
+      if (appliedCouponId) {
+        await recordCouponRedemption(client, {
+          couponId: appliedCouponId,
+          userId,
+          orderId,
+          discountCents
+        });
+      }
 
       // 9. Insert purchase-time order_items snapshots and deduct product stock
       for (const line of preparedLineItems) {
@@ -1156,6 +1231,11 @@ export function createPgOrderRepository(pool) {
         });
       }
 
+      //4b. Restore coupon usage for cancelled orders (documented business rule:
+      //    cancellation returns the redemption slot to the customer and
+      //    decrements the global used_count in the same transaction).
+      await restoreCouponUsageForOrder(client, orderId);
+
       // 5. Append status history audit record
       await client.query(
         `INSERT INTO order_status_history (
@@ -1346,6 +1426,10 @@ export function createPgOrderRepository(pool) {
             code: 'ORDER_ALREADY_CANCELLED'
           });
         }
+
+        // Restore coupon usage on admin cancellation (same documented rule
+        // as customer cancellation: redemption slot returned in-transaction).
+        await restoreCouponUsageForOrder(client, orderId);
       } else {
         await client.query(
           `UPDATE orders

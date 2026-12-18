@@ -11,28 +11,41 @@ export const CSRF_COOKIE_PATH = '/api';
  * and configured frontend origins.
  *
  * Deployment Topology Note:
- * - In production (Vercel frontend + Render backend across distinct domains) or whenever
- *   an HTTPS frontend origin is configured in FRONTEND_URL in production, cross-site
- *   cookies require `SameSite=None; Secure`.
+ * - Same-Origin Vercel `/api/*` Proxy (Recommended): Set `COOKIE_SAME_SITE=lax` in
+ *   production so cookies are issued as first-party `HttpOnly; Secure; SameSite=Lax`
+ *   scoped to the browser-visible frontend origin without third-party cookie restrictions.
+ * - Cross-Origin Split Deployment: When `COOKIE_SAME_SITE` is omitted or `'none'` in
+ *   production, cookies use `HttpOnly; Secure; SameSite=None; Partitioned`.
  * - In local HTTP development (`http://localhost:3000`), browsers reject `SameSite=None`
  *   without `Secure`, so `SameSite=Lax` with `Secure=false` is used locally.
  *
- * @param {{ NODE_ENV: string, FRONTEND_URL?: string }} env
- * @returns {{ secure: boolean, sameSite: 'none' | 'lax' }}
+ * @param {{ NODE_ENV: string, FRONTEND_URL?: string, COOKIE_SAME_SITE?: 'lax' | 'strict' | 'none' }} env
+ * @returns {{ secure: boolean, sameSite: 'none' | 'lax' | 'strict', partitioned: boolean }}
  */
 export function resolveCookieSecurityPolicy(env) {
   const isProduction = env.NODE_ENV === 'production';
+  const configuredSameSite = env.COOKIE_SAME_SITE;
 
   if (isProduction) {
+    if (configuredSameSite === 'lax' || configuredSameSite === 'strict') {
+      return {
+        secure: true,
+        sameSite: configuredSameSite,
+        partitioned: false
+      };
+    }
+
     return {
       secure: true,
-      sameSite: 'none'
+      sameSite: 'none',
+      partitioned: true
     };
   }
 
   return {
     secure: false,
-    sameSite: 'lax'
+    sameSite: configuredSameSite === 'strict' ? 'strict' : 'lax',
+    partitioned: false
   };
 }
 
@@ -43,13 +56,14 @@ export function resolveCookieSecurityPolicy(env) {
  * @returns {import('express').CookieOptions}
  */
 export function getAccessCookieOptions(env) {
-  const { secure, sameSite } = resolveCookieSecurityPolicy(env);
+  const { secure, sameSite, partitioned } = resolveCookieSecurityPolicy(env);
   const ttlSeconds = env.ACCESS_TOKEN_TTL_SECONDS ?? 900;
 
   return {
     httpOnly: true,
     secure,
     sameSite,
+    ...(partitioned ? { partitioned: true } : {}),
     path: ACCESS_COOKIE_PATH,
     maxAge: ttlSeconds * 1000
   };
@@ -64,13 +78,14 @@ export function getAccessCookieOptions(env) {
  * @returns {import('express').CookieOptions}
  */
 export function getRefreshCookieOptions(env) {
-  const { secure, sameSite } = resolveCookieSecurityPolicy(env);
+  const { secure, sameSite, partitioned } = resolveCookieSecurityPolicy(env);
   const ttlDays = env.REFRESH_TOKEN_TTL_DAYS ?? 7;
 
   return {
     httpOnly: true,
     secure,
     sameSite,
+    ...(partitioned ? { partitioned: true } : {}),
     path: REFRESH_COOKIE_PATH,
     maxAge: ttlDays * 24 * 60 * 60 * 1000
   };
@@ -83,13 +98,14 @@ export function getRefreshCookieOptions(env) {
  * @returns {import('express').CookieOptions}
  */
 export function getCsrfCookieOptions(env) {
-  const { secure, sameSite } = resolveCookieSecurityPolicy(env);
+  const { secure, sameSite, partitioned } = resolveCookieSecurityPolicy(env);
   const ttlDays = env.REFRESH_TOKEN_TTL_DAYS ?? 7;
 
   return {
     httpOnly: true,
     secure,
     sameSite,
+    ...(partitioned ? { partitioned: true } : {}),
     path: CSRF_COOKIE_PATH,
     maxAge: ttlDays * 24 * 60 * 60 * 1000
   };
@@ -114,12 +130,13 @@ export function setAuthCookies(res, { accessToken, refreshToken }, env) {
  * @param {object} env
  */
 export function clearAuthCookies(res, env) {
-  const { secure, sameSite } = resolveCookieSecurityPolicy(env);
+  const { secure, sameSite, partitioned } = resolveCookieSecurityPolicy(env);
 
   res.clearCookie(ACCESS_TOKEN_COOKIE_NAME, {
     httpOnly: true,
     secure,
     sameSite,
+    ...(partitioned ? { partitioned: true } : {}),
     path: ACCESS_COOKIE_PATH
   });
 
@@ -127,6 +144,7 @@ export function clearAuthCookies(res, env) {
     httpOnly: true,
     secure,
     sameSite,
+    ...(partitioned ? { partitioned: true } : {}),
     path: REFRESH_COOKIE_PATH
   });
 }

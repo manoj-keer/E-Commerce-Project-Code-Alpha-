@@ -1579,4 +1579,79 @@ describe('Prompt 05 — Product Catalog, Categories, Images & Inventory Manageme
     expect(executedSql.some((q) => q.sql.includes('FOR UPDATE'))).toBe(true);
     expect(executedSql.some((q) => q.sql === 'COMMIT')).toBe(true);
   });
+
+  // ---------------------------------------------------------------------------
+  // 24. Admin product lookup by ID (including inactive products) & RBAC
+  // ---------------------------------------------------------------------------
+  it('24. allows ADMIN to fetch full product details by ID including inactive products via GET /api/admin/products/:id while enforcing RBAC', async () => {
+    const anonRes = await request(app).get(`/api/admin/products/${PROD_INACTIVE_ID}`);
+    expect(anonRes.status).toBe(401);
+
+    const custRes = await request(app)
+      .get(`/api/admin/products/${PROD_INACTIVE_ID}`)
+      .set('Cookie', [`${ACCESS_TOKEN_COOKIE_NAME}=${customerToken}`]);
+    expect(custRes.status).toBe(403);
+
+    const badUuid = await request(app)
+      .get('/api/admin/products/not-a-uuid')
+      .set('Cookie', [`${ACCESS_TOKEN_COOKIE_NAME}=${adminToken}`]);
+    expect(badUuid.status).toBe(400);
+
+    const missingRes = await request(app)
+      .get('/api/admin/products/99999999-9999-4999-8999-999999999999')
+      .set('Cookie', [`${ACCESS_TOKEN_COOKIE_NAME}=${adminToken}`]);
+    expect(missingRes.status).toBe(404);
+
+    // Inactive product is 404 publicly, but 200 on admin detail route
+    const publicInactive = await request(app).get(
+      '/api/products/archived-legacy-amplifier'
+    );
+    expect(publicInactive.status).toBe(404);
+
+    const adminInactive = await request(app)
+      .get(`/api/admin/products/${PROD_INACTIVE_ID}`)
+      .set('Cookie', [`${ACCESS_TOKEN_COOKIE_NAME}=${adminToken}`]);
+    expect(adminInactive.status).toBe(200);
+    expect(adminInactive.body.data.product).toMatchObject({
+      id: PROD_INACTIVE_ID,
+      sku: 'AMP-LEGACY-999',
+      isActive: false
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 25. Scoped 7MB body limit on admin product image uploads vs global 10KB limit
+  // ---------------------------------------------------------------------------
+  it('25. accepts >10KB valid PNG base64 upload on POST /api/admin/products/:id/images while preserving 10KB limit elsewhere', async () => {
+    const largeValidPng = Buffer.concat([
+      Buffer.from([
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+        0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52
+      ]),
+      Buffer.alloc(14 * 1024, 0x41)
+    ]);
+
+    const largeUploadRes = await withAdminMutationHeaders(
+      request(app).post(`/api/admin/products/${PROD_HEADPHONES_ID}/images`)
+    ).send({
+      fileBase64: largeValidPng.toString('base64'),
+      mimeType: 'image/png',
+      altText: 'High-res product shot',
+      isPrimary: true
+    });
+    expect(largeUploadRes.status).toBe(201);
+    expect(largeUploadRes.body.data.image.imageUrl).toContain('res.cloudinary.com');
+
+    // Other JSON endpoints continue to enforce strict 10KB body limit
+    const oversizeOtherRes = await withAdminMutationHeaders(
+      request(app).post('/api/admin/products')
+    ).send({
+      categoryId: CAT_ELECTRONICS_ID,
+      name: 'Oversize Payload Item',
+      sku: 'OVR-10KB-01',
+      description: 'X'.repeat(12000),
+      price: '49.99'
+    });
+    expect(oversizeOtherRes.status).toBe(413);
+  });
 });

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Admin Order Management and Fulfillment Transitions — CodeAlpha E-Commerce Platform."
+    />
+    <title>Order Management — CodeAlpha Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/admin/css/admin.css" />
+  </head>
+  <body class="admin-body" data-admin-page="orders">
+    <a href="#admin-main-content" class="skip-link">Skip to main content</a>
+
+    <div id="admin-gate-mount" class="admin-gate-viewport"></div>
+
+    <div id="admin-shell-root" class="admin-shell hidden">
+      <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop"></div>
+      <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin Sidebar"></aside>
+
+      <div class="admin-main-column">
+        <header id="admin-topbar" class="admin-topbar"></header>
+
+        <main id="admin-main-content" class="admin-content">
+          <div class="admin-page-header">
+            <div>
+              <span class="section-eyebrow">Fulfillment Control</span>
+              <h1 class="admin-page-title">Order Management</h1>
+              <p class="admin-page-subtitle">
+                Inspect customer orders, line-item snapshots, and advance fulfillment strictly along permitted state-machine transitions.
+              </p>
+            </div>
+          </div>
+
+          <form id="orders-filter-form" class="admin-toolbar" aria-label="Filter Orders">
+            <div class="admin-toolbar-field is-search">
+              <label for="orders-search-input" class="form-label">Search</label>
+              <input
+                id="orders-search-input"
+                type="search"
+                class="form-input"
+                placeholder="Order number, customer name, or email"
+              />
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="orders-status-filter" class="form-label">Order Status</label>
+              <select id="orders-status-filter" class="form-select">
+                <option value="">All Statuses</option>
+                <option value="PENDING">PENDING</option>
+                <option value="CONFIRMED">CONFIRMED</option>
+                <option value="PROCESSING">PROCESSING</option>
+                <option value="SHIPPED">SHIPPED</option>
+                <option value="DELIVERED">DELIVERED</option>
+                <option value="CANCELLED">CANCELLED</option>
+              </select>
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="orders-payment-filter" class="form-label">Payment Status</label>
+              <select id="orders-payment-filter" class="form-select">
+                <option value="">All Payment States</option>
+                <option value="PENDING">PENDING</option>
+                <option value="PAID">PAID</option>
+                <option value="FAILED">FAILED</option>
+                <option value="REFUNDED">REFUNDED</option>
+              </select>
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="orders-start-date-input" class="form-label">From Date</label>
+              <input id="orders-start-date-input" type="date" class="form-input" />
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="orders-end-date-input" class="form-label">To Date</label>
+              <input id="orders-end-date-input" type="date" class="form-input" />
+            </div>
+
+            <div class="admin-toolbar-actions">
+              <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+              <button type="button" id="orders-filter-reset" class="btn-secondary btn-sm">
+                Reset
+              </button>
+            </div>
+
+            <p id="orders-filter-error" class="form-error-msg admin-toolbar-error hidden" role="alert"></p>
+          </form>
+
+          <div class="admin-split-workspace">
+            <section aria-labelledby="orders-list-heading">
+              <h2 id="orders-list-heading" class="sr-only">Orders Table</h2>
+              <div id="orders-table-mount" aria-live="polite"></div>
+              <div id="orders-pagination-mount"></div>
+            </section>
+
+            <aside id="orders-detail-mount" aria-label="Order Inspector"></aside>
+          </div>
+
+          <section class="admin-audit-section" aria-labelledby="orders-audit-heading">
+            <div class="admin-panel-header">
+              <div>
+                <h2 id="orders-audit-heading" class="admin-panel-title">Recent Order Audit Activity</h2>
+                <p class="admin-panel-meta">
+                  Verified order fulfillment audit events recorded by administrators.
+                </p>
+              </div>
+              <button type="button" id="orders-audit-refresh-btn" class="btn-secondary btn-sm">
+                Refresh Audit Log
+              </button>
+            </div>
+            <div id="orders-audit-mount" aria-live="polite"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/admin/js/admin.js"></script>
+  </body>
+</html>

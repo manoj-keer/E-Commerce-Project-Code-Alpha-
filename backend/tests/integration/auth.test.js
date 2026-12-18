@@ -373,8 +373,13 @@ describe('Prompt 04 — Authentication, Sessions, CSRF & RBAC Security Suite', (
     const cookies = parseSetCookies(res.headers['set-cookie']);
     expect(cookies.ca_access_token.raw).toContain('Secure');
     expect(cookies.ca_access_token.raw).toMatch(/SameSite=None/i);
+    expect(cookies.ca_access_token.raw).toMatch(/Partitioned/i);
     expect(cookies.ca_refresh_token.raw).toContain('Secure');
     expect(cookies.ca_refresh_token.raw).toMatch(/SameSite=None/i);
+    expect(cookies.ca_refresh_token.raw).toMatch(/Partitioned/i);
+    expect(cookies.ca_csrf_nonce.raw).toContain('Secure');
+    expect(cookies.ca_csrf_nonce.raw).toMatch(/SameSite=None/i);
+    expect(cookies.ca_csrf_nonce.raw).toMatch(/Partitioned/i);
   });
 
   it('2. rejects invalid registration input and blocks mass-assignment fields (e.g. role: ADMIN)', async () => {
@@ -794,5 +799,135 @@ describe('Prompt 04 — Authentication, Sessions, CSRF & RBAC Security Suite', (
       .set('X-CSRF-Token', csrfToken);
     expect(adminAllowedRes.status).toBe(200);
     expect(adminAllowedRes.body.adminId).toBe(storedUser.id);
+  });
+
+  it('21. serves passive GET /api/auth/session cleanly with 200 for guests, active users, and invalid/revoked/inactive sessions without throwing 401', async () => {
+    const { app, env, authRepository } = buildAuthTestSetup();
+
+    // 1. Unauthenticated guest returns 200 with authenticated=false, user=null, and CSRF token
+    const guestRes = await request(app).get('/api/auth/session');
+    expect(guestRes.status).toBe(200);
+    expect(guestRes.body.success).toBe(true);
+    expect(guestRes.body.data.authenticated).toBe(false);
+    expect(guestRes.body.data.user).toBeNull();
+    expect(guestRes.body.data.csrfToken).toEqual(expect.any(String));
+    expect(guestRes.headers['cache-control']).toBe('no-store');
+
+    // 2. Signed-in customer receives authenticated=true and safe user profile (no password_hash)
+    const regRes = await request(app).post('/api/auth/register').send({
+      fullName: 'Grace Hopper',
+      email: 'grace@example.com',
+      password: 'CompilerPassword123!'
+    });
+    const cookies = parseSetCookies(regRes.headers['set-cookie']);
+
+    const activeRes = await request(app)
+      .get('/api/auth/session')
+      .set('Cookie', formatCookieHeader(cookies));
+    expect(activeRes.status).toBe(200);
+    expect(activeRes.body.data.authenticated).toBe(true);
+    expect(activeRes.body.data.user.email).toBe('grace@example.com');
+    expect(activeRes.body.data.user.password_hash).toBeUndefined();
+    expect(activeRes.body.data.csrfToken).toEqual(expect.any(String));
+
+    // 3. Forged/expired token falls back cleanly to HTTP 200 guest payload
+    const forgedJwt = jwt.sign(
+      { sid: crypto.randomUUID() },
+      'wrong_secret_key_that_does_not_match_server_secret_000',
+      {
+        algorithm: 'HS256',
+        subject: activeRes.body.data.user.id,
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+        expiresIn: 900
+      }
+    );
+    const forgedRes = await request(app)
+      .get('/api/auth/session')
+      .set('Cookie', `ca_access_token=${forgedJwt}`);
+    expect(forgedRes.status).toBe(200);
+    expect(forgedRes.body.data.authenticated).toBe(false);
+    expect(forgedRes.body.data.user).toBeNull();
+
+    // 4. Inactive account yields authenticated=false on passive check
+    const storedUser = authRepository.usersByEmail.get('grace@example.com');
+    storedUser.is_active = false;
+    const inactiveRes = await request(app)
+      .get('/api/auth/session')
+      .set('Cookie', formatCookieHeader(cookies));
+    expect(inactiveRes.status).toBe(200);
+    expect(inactiveRes.body.data.authenticated).toBe(false);
+    expect(inactiveRes.body.data.user).toBeNull();
+
+    // 5. Revoked session after logout yields authenticated=false
+    storedUser.is_active = true;
+    await request(app)
+      .post('/api/auth/logout')
+      .set('Cookie', formatCookieHeader(cookies))
+      .set('X-CSRF-Token', regRes.body.data.csrfToken);
+
+    const afterLogoutRes = await request(app)
+      .get('/api/auth/session')
+      .set('Cookie', formatCookieHeader(cookies));
+    expect(afterLogoutRes.status).toBe(200);
+    expect(afterLogoutRes.body.data.authenticated).toBe(false);
+    expect(afterLogoutRes.body.data.user).toBeNull();
+  });
+
+  it('22. enforces HttpOnly; Secure; SameSite=Lax cookies in production same-origin proxy mode alongside CSRF, refresh, logout, and origin allowlist', async () => {
+    const { app } = buildAuthTestSetup({
+      NODE_ENV: 'production',
+      COOKIE_SAME_SITE: 'lax',
+      FRONTEND_URL: 'https://shop.codealpha.dev'
+    });
+
+    const regRes = await request(app)
+      .post('/api/auth/register')
+      .set('Origin', 'https://shop.codealpha.dev')
+      .send({
+        fullName: 'Ada SameOrigin',
+        email: 'sameorigin@example.com',
+        password: 'StrongPassword123!'
+      });
+
+    expect(regRes.status).toBe(201);
+    const cookies = parseSetCookies(regRes.headers['set-cookie']);
+
+    for (const cookieName of [
+      'ca_access_token',
+      'ca_refresh_token',
+      'ca_csrf_nonce'
+    ]) {
+      expect(cookies[cookieName].raw).toMatch(/HttpOnly/i);
+      expect(cookies[cookieName].raw).toMatch(/Secure/i);
+      expect(cookies[cookieName].raw).toMatch(/SameSite=Lax/i);
+      expect(cookies[cookieName].raw).not.toMatch(/Domain=/i);
+    }
+
+    // Untrusted origin blocked even with valid cookies & CSRF header
+    const untrustedRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Origin', 'https://attacker.example.com')
+      .set('Cookie', formatCookieHeader(cookies))
+      .set('X-CSRF-Token', regRes.body.data.csrfToken);
+    expect(untrustedRefresh.status).toBe(403);
+
+    // Valid origin + CSRF + HttpOnly refresh cookie rotates tokens cleanly
+    const validRefresh = await request(app)
+      .post('/api/auth/refresh')
+      .set('Origin', 'https://shop.codealpha.dev')
+      .set('Cookie', formatCookieHeader(cookies))
+      .set('X-CSRF-Token', regRes.body.data.csrfToken);
+    expect(validRefresh.status).toBe(200);
+    const rotatedCookies = parseSetCookies(validRefresh.headers['set-cookie']);
+    expect(rotatedCookies.ca_access_token.raw).toMatch(/SameSite=Lax/i);
+
+    // Logout clears cookies with matching attributes
+    const logoutRes = await request(app)
+      .post('/api/auth/logout')
+      .set('Origin', 'https://shop.codealpha.dev')
+      .set('Cookie', formatCookieHeader(rotatedCookies))
+      .set('X-CSRF-Token', validRefresh.body.data.csrfToken);
+    expect(logoutRes.status).toBe(200);
   });
 });

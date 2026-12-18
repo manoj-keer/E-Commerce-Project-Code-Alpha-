@@ -1,28 +1,51 @@
-# Render blueprint for the CodeAlpha E-commerce monolithic backend
-# (Express serves both the REST API and the static Vanilla JS storefront).
-# Docs: https://render.com/docs/blueprint-spec
 services:
   - type: web
-    name: codealpha-ecommerce
+    name: codealpha-ecommerce-api
     runtime: node
-    plan: free
-    buildCommand: npm ci
+    region: oregon
+    plan: starter
+    rootDir: backend
+    buildCommand: npm ci --omit=dev && npm run lint
+    preDeployCommand: npm run migrate:up
     startCommand: npm start
     healthCheckPath: /api/health
+    autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: "10000"
-      # Set these in the Render dashboard (or sync from a secret store):
       - key: DATABASE_URL
         sync: false
       - key: FRONTEND_URL
         sync: false
-      # Generated securely by Render on first provision:
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET
         generateValue: true
       - key: COOKIE_SECRET
         generateValue: true
+      - key: COOKIE_SAME_SITE
+        value: lax
+      - key: ACCESS_TOKEN_TTL_SECONDS
+        value: "900"
+      - key: REFRESH_TOKEN_TTL_DAYS
+        value: "7"
+      - key: AUTH_RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: AUTH_RATE_LIMIT_MAX_ATTEMPTS
+        value: "10"
+      - key: RATE_LIMIT_WINDOW_MS
+        value: "900000"
+      - key: RATE_LIMIT_MAX_REQUESTS
+        value: "100"
+      - key: DB_POOL_MAX
+        value: "10"
+      - key: DB_IDLE_TIMEOUT_MS
+        value: "30000"
+      - key: DB_CONNECTION_TIMEOUT_MS
+        value: "5000"
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false

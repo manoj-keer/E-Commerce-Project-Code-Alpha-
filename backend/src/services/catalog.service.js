@@ -178,6 +178,17 @@ export function createCatalogService({ env, catalogRepository, cloudinaryService
     return { product };
   }
 
+  async function getAdminProductById(productId) {
+    const product = await catalogRepository.findProductById(productId);
+    if (!product) {
+      throw new AppError('Product not found', 404, {
+        code: 'PRODUCT_NOT_FOUND'
+      });
+    }
+
+    return { product };
+  }
+
   async function createProduct(payload, adminUser) {
     const slug = payload.slug || normalizeSlug(payload.name);
     if (!slug || slug.length < 2) {
@@ -388,6 +399,7 @@ export function createCatalogService({ env, catalogRepository, cloudinaryService
     listPublicProducts,
     searchPublicProducts,
     getPublicProductBySlug,
+    getAdminProductById,
     createProduct,
     updateProduct,
     deactivateProduct,

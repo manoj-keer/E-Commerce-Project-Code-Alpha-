@@ -60,6 +60,7 @@ export function createProductCard(product, options = {}) {
     attrs: {
       type: 'button',
       'aria-label': `Save ${product.name || 'product'} to wishlist`,
+      'aria-pressed': 'false',
       title: 'Save to Wishlist'
     }
   });
@@ -73,6 +74,7 @@ export function createProductCard(product, options = {}) {
     try {
       await addProductToWishlist({ productId: product.id });
       wishlistBtn.textContent = '♥';
+      wishlistBtn.setAttribute('aria-pressed', 'true');
       showToast({
         title: 'Saved to Wishlist',
         message: `${product.name} has been added to your wishlist.`,
@@ -107,6 +109,7 @@ export function createProductCard(product, options = {}) {
           src: imageUrl,
           alt: altText,
           loading: 'lazy',
+          decoding: 'async',
           width: 400,
           height: 500
         }
@@ -202,17 +205,8 @@ export function createProductCard(product, options = {}) {
   });
 
   const mediaWrapper = createElement('div', {
-    attrs: { style: 'position: relative;' },
+    className: 'product-card-media-wrap',
     children: [mediaLink, wishlistBtn]
-  });
-  // Avoid inline style attribute to comply strictly with CSP style-src 'self'
-  mediaWrapper.removeAttribute('style');
-  mediaLink.appendChild(wishlistBtn);
-
-  // Stop navigation when clicking wishlist button inside mediaLink
-  wishlistBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
   });
 
   return createElement('article', {
@@ -221,6 +215,6 @@ export function createProductCard(product, options = {}) {
       productId: product.id || '',
       productSlug: product.slug || ''
     },
-    children: [mediaLink, cardBody]
+    children: [mediaWrapper, cardBody]
   });
 }

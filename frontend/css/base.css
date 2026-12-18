@@ -75,6 +75,16 @@ ol {
   outline-offset: 2px;
 }
 
+[id] {
+  scroll-margin-top: calc(var(--header-height) + 1.5rem);
+}
+
+.form-input[aria-invalid='true'],
+.form-select[aria-invalid='true'],
+.form-textarea[aria-invalid='true'] {
+  border-color: var(--status-err);
+}
+
 /* Skip to Main Content Link for Keyboard Users (WCAG 2.4.1) */
 .skip-link {
   position: absolute;

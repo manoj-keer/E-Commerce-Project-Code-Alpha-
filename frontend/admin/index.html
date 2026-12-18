@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Administrator Dashboard Overview and Business Analytics — CodeAlpha E-Commerce Platform."
+    />
+    <title>Admin Overview &amp; Analytics — CodeAlpha E-Commerce Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/admin/css/admin.css" />
+  </head>
+  <body class="admin-body" data-admin-page="dashboard">
+    <a href="#admin-main-content" class="skip-link">Skip to main content</a>
+
+    <div id="admin-gate-mount" class="admin-gate-viewport"></div>
+
+    <div id="admin-shell-root" class="admin-shell hidden">
+      <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop"></div>
+      <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin Sidebar"></aside>
+
+      <div class="admin-main-column">
+        <header id="admin-topbar" class="admin-topbar"></header>
+
+        <main id="admin-main-content" class="admin-content">
+          <div class="admin-page-header">
+            <div>
+              <span class="section-eyebrow">Executive Operations</span>
+              <h1 class="admin-page-title">Dashboard Overview &amp; Analytics</h1>
+              <p class="admin-page-subtitle">
+                Live PostgreSQL metrics covering paid revenue, COD pipeline, order fulfillment, and top-performing products.
+              </p>
+            </div>
+            <div class="admin-header-controls">
+              <div
+                id="dashboard-period-group"
+                class="admin-segmented-group"
+                role="group"
+                aria-label="Analytics timeframe"
+              ></div>
+              <button
+                type="button"
+                id="dashboard-refresh-btn"
+                class="btn-secondary btn-sm"
+              >
+                Refresh Metrics
+              </button>
+            </div>
+          </div>
+
+          <div id="dashboard-error-mount" class="hidden"></div>
+
+          <section aria-labelledby="kpi-section-heading">
+            <h2 id="kpi-section-heading" class="sr-only">Key Performance Indicators</h2>
+            <div id="dashboard-kpi-grid" class="kpi-grid" aria-live="polite"></div>
+          </section>
+
+          <section id="dashboard-analytics-section" aria-label="Analytics Visualizations">
+            <div class="analytics-grid">
+              <article class="admin-panel" aria-labelledby="sales-trend-heading">
+                <div class="admin-panel-header">
+                  <h2 id="sales-trend-heading" class="admin-panel-title">
+                    Revenue &amp; Order Value Trend
+                  </h2>
+                  <span class="admin-panel-meta">UTC Daily Aggregation</span>
+                </div>
+                <div id="dashboard-sales-chart" aria-live="polite"></div>
+              </article>
+
+              <article class="admin-panel" aria-labelledby="orders-breakdown-heading">
+                <div class="admin-panel-header">
+                  <h2 id="orders-breakdown-heading" class="admin-panel-title">
+                    Orders by Fulfillment Status
+                  </h2>
+                  <span class="admin-panel-meta">State Machine Distribution</span>
+                </div>
+                <div id="dashboard-orders-breakdown" aria-live="polite"></div>
+              </article>
+
+              <article class="admin-panel" aria-labelledby="top-products-heading">
+                <div class="admin-panel-header">
+                  <h2 id="top-products-heading" class="admin-panel-title">
+                    Top-Selling Products
+                  </h2>
+                  <a href="/admin/products.html" class="btn-ghost btn-sm">
+                    Manage Catalog →
+                  </a>
+                </div>
+                <div id="dashboard-top-products" aria-live="polite"></div>
+              </article>
+
+              <article class="admin-panel" aria-labelledby="top-categories-heading">
+                <div class="admin-panel-header">
+                  <h2 id="top-categories-heading" class="admin-panel-title">
+                    Category Performance &amp; Audit Activity
+                  </h2>
+                  <a href="/admin/orders.html" class="btn-ghost btn-sm">
+                    View Orders →
+                  </a>
+                </div>
+                <div id="dashboard-top-categories" aria-live="polite"></div>
+                <div>
+                  <h3 class="detail-section-heading">Recent Admin Activity</h3>
+                  <div id="dashboard-audit-logs" aria-live="polite"></div>
+                </div>
+              </article>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/admin/js/admin.js"></script>
+  </body>
+</html>

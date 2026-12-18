@@ -12,18 +12,16 @@ import {
   fetchCustomerOrders
 } from '../../../frontend/js/services/checkout.service.js';
 import {
-  createOrderCard,
-  describeOrderStatus,
-  describePaymentStatus,
-  initOrdersPage
+  getOrderStatusBadgeMeta,
+  getPaymentStatusBadgeMeta,
+  initOrdersPage,
+  renderOrdersList
 } from '../../../frontend/js/pages/orders.page.js';
 import {
-  createOrderDetailItemRow,
-  describeCustomerCancellable,
-  getRequestedOrderId,
-  initOrderDetailsPage,
-  renderStatusTimeline
-} from '../../../frontend/js/pages/order-details.page.js';
+  getOrderDetailParams,
+  initOrderDetailPage,
+  renderOrderDetailView
+} from '../../../frontend/js/pages/order.page.js';
 
 /**
  * Lightweight standards-aligned DOM harness matching
@@ -263,7 +261,11 @@ class FakeDocument {
   async dispatchEvent(type, eventInit = {}) {
     const handlers = [...(this.listeners.get(type) || [])];
     for (const h of handlers) {
-      await h({ type, ...eventInit });
+      await h({
+        type,
+        preventDefault() {},
+        ...eventInit
+      });
     }
   }
 }
@@ -437,6 +439,32 @@ function createOrdersServer(options = {}) {
         data: { csrfToken: 'csrf-orders-token' }
       });
     }
+    if (url === '/api/auth/session' && method === 'GET') {
+      if (state.authUser) {
+        return createJsonResponse(200, {
+          success: true,
+          data: {
+            authenticated: true,
+            user: state.authUser,
+            csrfToken: 'csrf-orders-token'
+          }
+        });
+      }
+      return createJsonResponse(200, {
+        success: true,
+        data: {
+          authenticated: false,
+          user: null,
+          csrfToken: 'csrf-orders-token'
+        }
+      });
+    }
+    if (url === '/api/wishlist' && method === 'GET') {
+      return createJsonResponse(200, {
+        success: true,
+        data: { wishlist: { items: [], itemCount: 0 } }
+      });
+    }
     if (url === '/api/auth/me') {
       if (state.authUser) {
         return createJsonResponse(200, {
@@ -514,13 +542,16 @@ function createOrdersServer(options = {}) {
           requestId: 'req-cancel-404'
         });
       }
+      const submittedReason =
+        cancelRequests[cancelRequests.length - 1].body?.reason ||
+        'Customer requested order cancellation';
       const cancelled = {
         ...existing,
         orderStatus: 'CANCELLED',
         paymentStatus:
           existing.paymentStatus === 'PAID' ? 'REFUNDED' : 'FAILED',
         cancelledAt: '2026-12-15T11:00:00.000Z',
-        cancellationReason: 'Customer requested order cancellation',
+        cancellationReason: submittedReason,
         inventoryRestoredAt: '2026-12-15T11:00:00.000Z',
         statusHistory: [
           ...(existing.statusHistory || []),
@@ -534,7 +565,7 @@ function createOrdersServer(options = {}) {
             previousPaymentStatus: existing.paymentStatus,
             newPaymentStatus:
               existing.paymentStatus === 'PAID' ? 'REFUNDED' : 'FAILED',
-            note: 'Customer requested order cancellation',
+            note: submittedReason,
             createdAt: '2026-12-15T11:00:00.000Z'
           }
         ]
@@ -585,14 +616,15 @@ function createOrdersServer(options = {}) {
 function mountOrdersPageSkeletonDom(fakeDoc) {
   const ids = [
     ['header', 'site-header'],
+    ['main', 'main-content'],
     ['p', 'orders-page-subtitle'],
-    ['div', 'orders-state-mount'],
-    ['div', 'orders-workspace'],
+    ['form', 'orders-filter-form'],
     ['select', 'orders-filter-status'],
     ['select', 'orders-filter-payment'],
-    ['button', 'orders-filter-reset'],
-    ['div', 'orders-list-container'],
-    ['div', 'orders-pagination-container'],
+    ['button', 'orders-filter-reset-btn'],
+    ['div', 'orders-state-mount'],
+    ['div', 'orders-list-mount'],
+    ['div', 'orders-pagination-mount'],
     ['footer', 'site-footer']
   ];
   for (const [tag, id] of ids) {
@@ -605,14 +637,13 @@ function mountOrdersPageSkeletonDom(fakeDoc) {
 function mountOrderDetailsPageSkeletonDom(fakeDoc) {
   const ids = [
     ['header', 'site-header'],
-    ['p', 'order-details-page-subtitle'],
-    ['div', 'order-details-state-mount'],
-    ['div', 'order-details-workspace'],
-    ['div', 'order-details-header-container'],
-    ['div', 'order-details-items-container'],
-    ['div', 'order-details-totals-container'],
-    ['div', 'order-details-address-container'],
-    ['div', 'order-details-timeline-container'],
+    ['main', 'main-content'],
+    ['span', 'order-breadcrumb-number'],
+    ['h1', 'order-page-heading'],
+    ['p', 'order-page-subtitle'],
+    ['div', 'order-confirmation-mount'],
+    ['div', 'order-state-mount'],
+    ['div', 'order-detail-mount'],
     ['footer', 'site-footer']
   ];
   for (const [tag, id] of ids) {
@@ -655,12 +686,13 @@ describe('Order History & Details Frontend — Static Assets & Navigation', () =
     expect(res.text).toContain('data-page="orders"');
     expect(res.text).toContain('id="site-header"');
     expect(res.text).toContain('id="main-content"');
-    expect(res.text).toContain('id="orders-workspace"');
     expect(res.text).toContain('id="orders-state-mount"');
-    expect(res.text).toContain('id="orders-list-container"');
-    expect(res.text).toContain('id="orders-pagination-container"');
+    expect(res.text).toContain('id="orders-list-mount"');
+    expect(res.text).toContain('id="orders-pagination-mount"');
+    expect(res.text).toContain('id="orders-filter-form"');
     expect(res.text).toContain('id="orders-filter-status"');
     expect(res.text).toContain('id="orders-filter-payment"');
+    expect(res.text).toContain('id="orders-filter-reset-btn"');
     // Filter option values must match backend `orderListQuerySchema` enums
     for (const value of [
       'PENDING',
@@ -680,53 +712,51 @@ describe('Order History & Details Frontend — Static Assets & Navigation', () =
     expect(res.text).not.toMatch(/<script(?![^>]*src=)/i);
   });
 
-  it('serves /pages/order-details.html with detail mounts and breadcrumb back to order history', async () => {
-    const res = await request(app).get('/pages/order-details.html');
+  it('serves /pages/order.html with detail mounts and breadcrumb back to order history', async () => {
+    const res = await request(app).get('/pages/order.html');
     expect(res.status).toBe(200);
     expect(res.headers['content-type']).toContain('text/html');
-    expect(res.text).toContain('data-page="order-details"');
-    expect(res.text).toContain('id="order-details-workspace"');
-    expect(res.text).toContain('id="order-details-state-mount"');
-    expect(res.text).toContain('id="order-details-header-container"');
-    expect(res.text).toContain('id="order-details-items-container"');
-    expect(res.text).toContain('id="order-details-totals-container"');
-    expect(res.text).toContain('id="order-details-address-container"');
-    expect(res.text).toContain('id="order-details-timeline-container"');
+    expect(res.text).toContain('data-page="order"');
+    expect(res.text).toContain('id="order-detail-mount"');
+    expect(res.text).toContain('id="order-state-mount"');
+    expect(res.text).toContain('id="order-confirmation-mount"');
+    expect(res.text).toContain('id="order-breadcrumb-number"');
+    expect(res.text).toContain('id="order-page-heading"');
     expect(res.text).toContain('href="/pages/orders.html"');
     expect(res.text).toContain('<script type="module" src="/js/main.js"></script>');
     expect(res.text).not.toMatch(/\sstyle="/i);
     expect(res.text).not.toMatch(/<script(?![^>]*src=)/i);
   });
 
-  it('wires orders.css into styles.css and responsive.css at every breakpoint', async () => {
+  it('wires checkout-orders.css into styles.css and responsive.css at every breakpoint', async () => {
     const [pageCss, stylesCss, respCss] = await Promise.all([
-      request(app).get('/css/pages/orders.css'),
+      request(app).get('/css/pages/checkout-orders.css'),
       request(app).get('/css/styles.css'),
       request(app).get('/css/responsive.css')
     ]);
 
     expect(pageCss.status).toBe(200);
-    expect(pageCss.text).toContain('.order-card');
-    expect(pageCss.text).toContain('.order-detail-layout');
+    expect(pageCss.text).toContain('.order-summary-card');
     expect(pageCss.text).toContain('.order-timeline');
+    expect(pageCss.text).toContain('.order-detail-grid');
 
     expect(stylesCss.status).toBe(200);
-    expect(stylesCss.text).toContain("@import url('./pages/orders.css')");
+    expect(stylesCss.text).toContain("@import url('./pages/checkout-orders.css')");
 
     expect(respCss.status).toBe(200);
     expect(respCss.text).toContain('@media (max-width: 1080px)');
     expect(respCss.text).toContain('@media (max-width: 860px)');
     expect(respCss.text).toContain('@media (max-width: 540px)');
-    const detailMentions = respCss.text.split('.order-detail-layout').length - 1;
-    expect(detailMentions).toBeGreaterThanOrEqual(2);
-    expect(respCss.text).toContain('.order-card-meta');
+    const gridMentions = respCss.text.split('.order-detail-grid').length - 1;
+    expect(gridMentions).toBeGreaterThanOrEqual(2);
+    expect(respCss.text).toContain('.order-line-item');
   });
 
-  it('integrates orders into shared navigation, page dispatch, and checkout links', async () => {
-    const [headerJs, mainJs, checkoutJs] = await Promise.all([
+  it('integrates orders into shared navigation, page dispatch, and detail links', async () => {
+    const [headerJs, mainJs, orderPageJs] = await Promise.all([
       request(app).get('/js/components/header-footer.js'),
       request(app).get('/js/main.js'),
-      request(app).get('/js/pages/checkout.page.js')
+      request(app).get('/js/pages/order.page.js')
     ]);
 
     expect(headerJs.status).toBe(200);
@@ -736,11 +766,11 @@ describe('Order History & Details Frontend — Static Assets & Navigation', () =
 
     expect(mainJs.status).toBe(200);
     expect(mainJs.text).toContain("pageId === 'orders'");
-    expect(mainJs.text).toContain("pageId === 'order-details'");
+    expect(mainJs.text).toContain("pageId === 'order'");
 
-    // Checkout confirmation & recovery already deep-link here — no dead links
-    expect(checkoutJs.status).toBe(200);
-    expect(checkoutJs.text).toContain("href: '/pages/orders.html'");
+    // Detail page deep-links back to history — no dead ends
+    expect(orderPageJs.status).toBe(200);
+    expect(orderPageJs.text).toContain("'/pages/orders.html'");
   });
 });
 
@@ -851,36 +881,24 @@ describe('Order Services — Request Contracts & Security', () => {
   });
 
   it('maps order and payment statuses to safe display descriptors', () => {
-    expect(describeOrderStatus('PENDING')).toEqual({
+    expect(getOrderStatusBadgeMeta('PENDING')).toEqual({
       label: 'Pending',
-      badgeClass: 'badge badge-stock-low'
+      badgeClass: 'badge badge-order-pending'
     });
-    expect(describeOrderStatus('CANCELLED').badgeClass).toContain(
-      'badge-stock-out'
+    expect(getOrderStatusBadgeMeta('CANCELLED').badgeClass).toContain(
+      'badge-order-cancelled'
     );
-    expect(describeOrderStatus('DELIVERED').badgeClass).toContain(
-      'badge-stock-ok'
+    expect(getOrderStatusBadgeMeta('DELIVERED').badgeClass).toContain(
+      'badge-order-delivered'
     );
-    // Unknown values degrade to a neutral badge instead of crashing
-    expect(describeOrderStatus('SOMETHING_ELSE').label).toBe(
-      'SOMETHING_ELSE'
+    // Unknown values degrade to the neutral pending badge instead of crashing
+    expect(getOrderStatusBadgeMeta('SOMETHING_ELSE').label).toBe('Pending');
+    expect(getPaymentStatusBadgeMeta('PAID').label).toBe('Payment: Paid');
+    expect(getPaymentStatusBadgeMeta('FAILED').label).toBe('Payment: Failed');
+    expect(getPaymentStatusBadgeMeta('REFUNDED').badgeClass).toContain(
+      'badge-neutral'
     );
-    expect(describePaymentStatus('PAID').label).toBe('Paid');
-    expect(describePaymentStatus('REFUNDED').badgeClass).toContain(
-      'badge-featured'
-    );
-    expect(describeCustomerCancellable({ orderStatus: 'PENDING' }).eligible).toBe(
-      true
-    );
-    expect(describeCustomerCancellable({ orderStatus: 'CONFIRMED' }).eligible).toBe(
-      true
-    );
-    expect(describeCustomerCancellable({ orderStatus: 'SHIPPED' }).eligible).toBe(
-      false
-    );
-    expect(describeCustomerCancellable({ orderStatus: 'CANCELLED' }).eligible).toBe(
-      false
-    );
+    expect(getPaymentStatusBadgeMeta(undefined).label).toBe('Payment: Pending');
   });
 
 });
@@ -910,6 +928,7 @@ describe('Order History Page — Rendering, Filters & States', () => {
         search: '',
         assign: vi.fn()
       },
+      history: { replaceState: vi.fn() },
       localStorage: {
         length: 0,
         key: () => null,
@@ -961,29 +980,29 @@ describe('Order History Page — Rendering, Filters & States', () => {
 
     await initOrdersPage({ fetchImpl: server.fetch });
 
-    const list = fakeDoc.getElementById('orders-list-container');
+    const list = fakeDoc.getElementById('orders-list-mount');
     expect(list.children.length).toBe(2);
 
     const firstCard = list.children[0];
     expect(firstCard.textContent).toContain('ORD-20261215-8F3K2Q9Z');
     expect(firstCard.textContent).toContain('2026');
     expect(firstCard.textContent).toContain('Pending');
-    expect(firstCard.textContent).toContain('Payment Pending');
+    expect(firstCard.textContent).toContain('Payment: Pending');
     expect(firstCard.textContent).toContain('$265.00');
-    expect(firstCard.textContent).toContain('2 items');
-    expect(firstCard.textContent).toContain('Cash on Delivery');
-    const detailLink = firstCard.findAll(
-      (el) => el.getAttribute('data-action') === 'view-order'
-    )[0];
-    expect(detailLink.getAttribute('href')).toBe(
-      `/pages/order-details.html?orderId=${ORDER_ID}`
+    expect(firstCard.textContent).toContain('2 line items');
+    expect(firstCard.textContent).toContain('Total (COD)');
+    const detailLinks = firstCard.findAll(
+      (el) =>
+        el.tagName === 'A' &&
+        el.getAttribute('href') === `/pages/order.html?orderId=${ORDER_ID}`
     );
+    expect(detailLinks.length).toBeGreaterThan(0);
 
     const secondCard = list.children[1];
     expect(secondCard.textContent).toContain('Delivered');
-    expect(secondCard.textContent).toContain('Paid');
+    expect(secondCard.textContent).toContain('Payment: Paid');
     expect(secondCard.textContent).toContain('$99.00');
-    expect(secondCard.textContent).toContain('1 item');
+    expect(secondCard.textContent).toContain('1 line item');
 
     // Subtitle reflects server pagination metadata
     expect(
@@ -995,14 +1014,13 @@ describe('Order History Page — Rendering, Filters & States', () => {
       fakeDoc.getElementById('header-orders-link').getAttribute('aria-current')
     ).toBe('page');
 
-    // No active filters → reset control disabled
-    expect(fakeDoc.getElementById('orders-filter-reset').disabled).toBe(true);
-    expect(
-      fakeDoc.getElementById('orders-workspace').classList.contains('hidden')
-    ).toBe(false);
+    // Loaded state: list visible, empty/error state cleared
     expect(
       fakeDoc.getElementById('orders-state-mount').classList.contains('hidden')
     ).toBe(true);
+    expect(
+      fakeDoc.getElementById('orders-filter-form').classList.contains('hidden')
+    ).toBe(false);
   });
 
   it('shows the empty order history state for a customer with no orders', async () => {
@@ -1011,13 +1029,10 @@ describe('Order History Page — Rendering, Filters & States', () => {
 
     await initOrdersPage({ fetchImpl: server.fetch });
 
-    expect(
-      fakeDoc.getElementById('orders-workspace').classList.contains('hidden')
-    ).toBe(true);
     const stateMount = fakeDoc.getElementById('orders-state-mount');
     expect(stateMount.classList.contains('hidden')).toBe(false);
-    expect(stateMount.textContent).toContain('No Orders Yet');
-    expect(stateMount.textContent).toContain('Browse Product Catalog');
+    expect(stateMount.textContent).toContain('No Orders Placed Yet');
+    expect(stateMount.textContent).toContain('Browse Catalog');
     expect(
       server.calls.filter((c) => c.url.startsWith('/api/orders'))
     ).toHaveLength(1);
@@ -1031,13 +1046,16 @@ describe('Order History Page — Rendering, Filters & States', () => {
     globalThis.fetch = server.fetch;
 
     await initOrdersPage({ fetchImpl: server.fetch });
-    expect(fakeDoc.getElementById('orders-list-container').children.length).toBe(
-      1
-    );
+    expect(
+      fakeDoc.getElementById('orders-list-mount').children.length
+    ).toBe(1);
 
     const statusSelect = fakeDoc.getElementById('orders-filter-status');
     statusSelect.value = 'PENDING';
-    await statusSelect.dispatchEvent('change');
+    // Filters are applied through the filter form submit (backend contract)
+    await fakeDoc
+      .getElementById('orders-filter-form')
+      .dispatchEvent('submit');
 
     await vi.waitFor(() => {
       const listCalls = server.calls.filter((c) =>
@@ -1050,12 +1068,11 @@ describe('Order History Page — Rendering, Filters & States', () => {
     await vi.waitFor(() => {
       expect(
         fakeDoc.getElementById('orders-state-mount').textContent
-      ).toContain('No Matching Orders');
+      ).toContain('No Orders Match These Filters');
     });
-    expect(fakeDoc.getElementById('orders-filter-reset').disabled).toBe(false);
 
-    // Clear Filters resets the select and refetches without the filter param
-    const resetBtn = fakeDoc.getElementById('orders-filter-reset');
+    // Reset Filters clears the select and refetches without the filter param
+    const resetBtn = fakeDoc.getElementById('orders-filter-reset-btn');
     await resetBtn.dispatchEvent('click');
 
     await vi.waitFor(() => {
@@ -1065,11 +1082,10 @@ describe('Order History Page — Rendering, Filters & States', () => {
       expect(listCalls.length).toBe(3);
       expect(listCalls[2].url).not.toContain('orderStatus');
       expect(
-        fakeDoc.getElementById('orders-list-container').children.length
+        fakeDoc.getElementById('orders-list-mount').children.length
       ).toBe(1);
     });
     expect(fakeDoc.getElementById('orders-filter-status').value).toBe('');
-    expect(fakeDoc.getElementById('orders-filter-reset').disabled).toBe(true);
   });
 
   it('shows an API error state with working retry recovery', async () => {
@@ -1105,10 +1121,12 @@ describe('Order History Page — Rendering, Filters & States', () => {
     await initOrdersPage({ fetchImpl: server.fetch });
 
     const stateMount = fakeDoc.getElementById('orders-state-mount');
-    expect(stateMount.textContent).toContain('Unable to Load Your Orders');
+    expect(stateMount.classList.contains('hidden')).toBe(false);
+    expect(stateMount.textContent).toContain('Failed to Load Orders');
+    expect(stateMount.textContent).toContain('Database temporarily unavailable.');
     expect(
-      fakeDoc.getElementById('orders-workspace').classList.contains('hidden')
-    ).toBe(true);
+      fakeDoc.getElementById('orders-list-mount').children.length
+    ).toBe(0);
 
     failNext = false;
     const retryBtn = stateMount.findAll(
@@ -1119,12 +1137,12 @@ describe('Order History Page — Rendering, Filters & States', () => {
 
     await vi.waitFor(() => {
       expect(
-        fakeDoc.getElementById('orders-list-container').children.length
+        fakeDoc.getElementById('orders-list-mount').children.length
       ).toBe(1);
     });
     expect(
-      fakeDoc.getElementById('orders-workspace').classList.contains('hidden')
-    ).toBe(false);
+      fakeDoc.getElementById('orders-state-mount').classList.contains('hidden')
+    ).toBe(true);
   });
 
   it('paginates through the backend page/limit contract', async () => {
@@ -1133,10 +1151,10 @@ describe('Order History Page — Rendering, Filters & States', () => {
 
     await initOrdersPage({ fetchImpl: server.fetch });
 
-    const list = fakeDoc.getElementById('orders-list-container');
+    const list = fakeDoc.getElementById('orders-list-mount');
     expect(list.children.length).toBe(10);
 
-    const pagination = fakeDoc.getElementById('orders-pagination-container');
+    const pagination = fakeDoc.getElementById('orders-pagination-mount');
     expect(pagination.textContent).toContain('Page 1 of 2');
     const nextBtn = pagination.findAll(
       (el) => el.tagName === 'BUTTON' && el.textContent === 'Next →'
@@ -1152,11 +1170,11 @@ describe('Order History Page — Rendering, Filters & States', () => {
       expect(listCalls.length).toBe(2);
       expect(listCalls[1].url).toContain('page=2');
       expect(
-        fakeDoc.getElementById('orders-list-container').children.length
+        fakeDoc.getElementById('orders-list-mount').children.length
       ).toBe(2);
     });
     expect(
-      fakeDoc.getElementById('orders-pagination-container').textContent
+      fakeDoc.getElementById('orders-pagination-mount').textContent
     ).toContain('Page 2 of 2');
   });
 
@@ -1167,9 +1185,9 @@ describe('Order History Page — Rendering, Filters & States', () => {
     await initOrdersPage({ fetchImpl: server.fetch });
 
     const stateMount = fakeDoc.getElementById('orders-state-mount');
-    expect(stateMount.textContent).toContain('Sign In to Access Your Orders');
+    expect(stateMount.textContent).toContain('Sign In to View Order History');
     expect(
-      fakeDoc.getElementById('orders-workspace').classList.contains('hidden')
+      fakeDoc.getElementById('orders-filter-form').classList.contains('hidden')
     ).toBe(true);
     expect(
       server.calls.some((c) => c.url.startsWith('/api/orders'))
@@ -1199,54 +1217,59 @@ describe('Order History Page — Rendering, Filters & States', () => {
 
     expect(
       fakeDoc.getElementById('orders-state-mount').textContent
-    ).toContain('Sign In to Access Your Orders');
+    ).toContain('Sign In to View Order History');
     const dialogs = fakeDoc.body.findAll(
       (el) => el.getAttribute('role') === 'dialog'
     );
     expect(dialogs.length).toBeGreaterThan(0);
   });
 
-  it('renders order cards, timeline entries, and item snapshots with safe textContent (XSS)', () => {
+  it('renders order cards and detail view with safe textContent only (XSS)', () => {
     const xss = '<img src=x onerror=alert(1)> Ceramic Mug';
 
-    const card = createOrderCard(buildOrderRow({ orderNumber: xss }));
-    expect(card.findAll((el) => el.tagName === 'IMG')).toHaveLength(0);
-    expect(card.findAll((el) => el.tagName === 'SCRIPT')).toHaveLength(0);
-    expect(card.textContent).toContain(xss);
-    expect(card.textContent).toContain('$265.00');
-    expect(card.textContent).toContain('2 items');
+    // History card rendering through the page's own renderer
+    const listContainer = fakeDoc.createElement('div');
+    fakeDoc.body.appendChild(listContainer);
+    renderOrdersList(listContainer, [buildOrderRow({ orderNumber: xss })], {});
+    expect(listContainer.findAll((el) => el.tagName === 'SCRIPT')).toHaveLength(0);
+    expect(listContainer.textContent).toContain(xss);
+    expect(listContainer.textContent).toContain('$265.00');
+    expect(listContainer.textContent).toContain('2 line items');
 
-    const row = createOrderDetailItemRow({
-      orderId: ORDER_ID,
-      productId: 'prod-xss',
-      productNameSnapshot: xss,
-      skuSnapshot: 'XSS-1',
-      unitPrice: '110.00',
-      quantity: 1,
-      lineTotal: '110.00',
-      imageUrlSnapshot: null
+    // Detail rendering through the page's own renderer
+    const detailContainer = fakeDoc.createElement('div');
+    fakeDoc.body.appendChild(detailContainer);
+    const xssDetail = buildOrderDetail({
+      orderNumber: xss,
+      shippingAddressSnapshot: {
+        ...ADDRESS_SNAPSHOT,
+        recipientName: xss
+      },
+      items: [
+        {
+          ...buildOrderDetail().items[0],
+          productNameSnapshot: xss
+        }
+      ],
+      statusHistory: [
+        {
+          ...buildOrderDetail().statusHistory[0],
+          note: xss
+        }
+      ]
     });
-    const imgs = row.findAll((el) => el.tagName === 'IMG');
-    expect(imgs).toHaveLength(1);
-    const src = String(imgs[0].getAttribute('src') || '');
-    expect(src.startsWith('data:') || src.startsWith('https://')).toBe(true);
-    expect(row.textContent).toContain(xss);
-
-    const timelineContainer = fakeDoc.createElement('div');
-    renderStatusTimeline(timelineContainer, [
-      {
-        id: 'h-xss',
-        newOrderStatus: 'PENDING',
-        previousOrderStatus: null,
-        note: xss,
-        createdAt: '2026-12-15T09:30:00.000Z'
-      }
-    ]);
-    expect(timelineContainer.textContent).toContain(xss);
-    expect(
-      timelineContainer.findAll((el) => el.tagName === 'SCRIPT')
-    ).toHaveLength(0);
-    expect(timelineContainer.textContent).toContain('Order Placed — Pending');
+    renderOrderDetailView(detailContainer, xssDetail, {});
+    expect(detailContainer.findAll((el) => el.tagName === 'SCRIPT')).toHaveLength(0);
+    expect(detailContainer.textContent).toContain(xss);
+    // Legitimate product thumbnails only — every src is a safe data:/https: URL
+    const imgs = detailContainer.findAll((el) => el.tagName === 'IMG');
+    expect(imgs.length).toBeGreaterThan(0);
+    for (const img of imgs) {
+      const src = String(img.getAttribute('src') || '');
+      expect(src.startsWith('data:') || src.startsWith('https://')).toBe(true);
+    }
+    expect(detailContainer.textContent).toContain('Order Created (PENDING)');
+    expect(detailContainer.textContent).toContain('Fulfillment Timeline');
   });
 });
 
@@ -1269,12 +1292,13 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     globalThis.document = fakeDoc;
     globalThis.window = {
       location: {
-        href: `http://localhost:3000/pages/order-details.html?orderId=${ORDER_ID}`,
+        href: `http://localhost:3000/pages/order.html?orderId=${ORDER_ID}`,
         origin: 'http://localhost:3000',
-        pathname: '/pages/order-details.html',
+        pathname: '/pages/order.html',
         search: `?orderId=${ORDER_ID}`,
         assign: vi.fn()
       },
+      history: { replaceState: vi.fn() },
       localStorage: {
         length: 0,
         key: () => null,
@@ -1308,9 +1332,13 @@ describe('Order Details Page — Rendering & Cancellation', () => {
   });
 
   it('parses and shape-checks the orderId query parameter', () => {
-    expect(getRequestedOrderId(`?orderId=${ORDER_ID}`)).toBe(ORDER_ID);
-    expect(getRequestedOrderId('')).toBe('');
-    expect(getRequestedOrderId('?other=1')).toBe('');
+    expect(getOrderDetailParams(`?orderId=${ORDER_ID}`).orderId).toBe(ORDER_ID);
+    expect(getOrderDetailParams(`?orderId=${ORDER_ID}`).confirmed).toBe(false);
+    expect(getOrderDetailParams(`?orderId=${ORDER_ID}&confirmed=true`).confirmed).toBe(
+      true
+    );
+    expect(getOrderDetailParams('').orderId).toBe('');
+    expect(getOrderDetailParams('?other=1').orderId).toBe('');
   });
 
   it('renders full order details with historical prices, snapshot address, and real status timeline', async () => {
@@ -1319,57 +1347,64 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     });
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
-    // Identification
-    const header = fakeDoc.getElementById('order-details-header-container');
-    expect(header.textContent).toContain('ORD-20261215-8F3K2Q9Z');
-    expect(header.textContent).toContain(`Order ID: ${ORDER_ID}`);
-    expect(header.textContent).toContain('2026');
-    expect(header.textContent).toContain('Confirmed');
-    expect(header.textContent).toContain('Payment Pending');
-    expect(header.textContent).toContain('Back to Order History');
+    // Identification (heading, breadcrumb, subtitle)
+    expect(
+      fakeDoc.getElementById('order-page-heading').textContent
+    ).toContain('Order ORD-20261215-8F3K2Q9Z');
+    expect(
+      fakeDoc.getElementById('order-breadcrumb-number').textContent
+    ).toContain('ORD-20261215-8F3K2Q9Z');
+    expect(
+      fakeDoc.getElementById('order-page-subtitle').textContent
+    ).toContain('2026');
+    expect(
+      fakeDoc.getElementById('order-page-subtitle').textContent
+    ).toContain('COD');
+
+    const detail = fakeDoc.getElementById('order-detail-mount');
+    expect(detail.classList.contains('hidden')).toBe(false);
+    expect(detail.textContent).toContain('Order Items (2)');
+    expect(detail.textContent).toContain('Confirmed');
+    expect(detail.textContent).toContain('Payment: Pending');
 
     // Items: historical purchase-time prices (110.00, NOT the current 120.00)
-    const items = fakeDoc.getElementById('order-details-items-container');
-    expect(items.children.length).toBe(2);
-    expect(items.textContent).toContain('Atelier Merino Throw');
-    expect(items.textContent).toContain('$110.00');
-    expect(items.textContent).not.toContain('$120.00');
-    expect(items.textContent).toContain('2 × $110.00 each (price at purchase)');
-    expect(items.textContent).toContain('$220.00');
-    expect(items.textContent).toContain('Hand-Glazed Ceramic Carafe');
-    expect(items.textContent).toContain('$45.00');
+    expect(detail.textContent).toContain('Atelier Merino Throw');
+    expect(detail.textContent).toContain('$110.00');
+    expect(detail.textContent).not.toContain('$120.00');
+    expect(detail.textContent).toContain('2 × $110.00');
+    expect(detail.textContent).toContain('$220.00');
+    expect(detail.textContent).toContain('Hand-Glazed Ceramic Carafe');
+    expect(detail.textContent).toContain('$45.00');
 
     // Totals recorded by the server
-    const totals = fakeDoc.getElementById('order-details-totals-container');
-    expect(totals.textContent).toContain('Items Subtotal');
-    expect(totals.textContent).toContain('$265.00');
-    expect(totals.textContent).toContain('Delivery Charges');
-    expect(totals.textContent).toContain('$0.00');
-    expect(totals.textContent).toContain('Total Payable');
+    expect(detail.textContent).toContain('Payment & Totals');
+    expect(detail.textContent).toContain('Subtotal');
+    expect(detail.textContent).toContain('$265.00');
+    expect(detail.textContent).toContain('Shipping');
+    expect(detail.textContent).toContain('Free');
+    expect(detail.textContent).toContain('Order Total');
+    expect(fakeDoc.getElementById('order-detail-total').textContent).toBe(
+      '$265.00'
+    );
 
     // Delivery address snapshot
-    const address = fakeDoc.getElementById('order-details-address-container');
-    expect(address.textContent).toContain('Ada Lovelace');
-    expect(address.textContent).toContain('+91 9876543210');
-    expect(address.textContent).toContain('12 Lal Bazaar Street');
-    expect(address.textContent).toContain('Flat 4B');
-    expect(address.textContent).toContain('Udaipur, Rajasthan, 313001');
-    expect(address.textContent).toContain('India');
-    expect(address.textContent).toContain('snapshot recorded');
+    expect(detail.textContent).toContain('Shipping Address Snapshot');
+    expect(detail.textContent).toContain('Ada Lovelace');
+    expect(detail.textContent).toContain('+91 9876543210');
+    expect(detail.textContent).toContain('12 Lal Bazaar Street');
+    expect(detail.textContent).toContain('Flat 4B');
+    expect(detail.textContent).toContain('Udaipur, Rajasthan 313001');
+    expect(detail.textContent).toContain('India');
 
     // Status timeline from actual statusHistory only
-    const timeline = fakeDoc.getElementById(
-      'order-details-timeline-container'
-    );
-    expect(timeline.textContent).toContain('Order Status Timeline');
-    expect(timeline.textContent).toContain('Order Placed — Pending');
-    expect(timeline.textContent).toContain('Pending → Confirmed');
-    expect(timeline.textContent).toContain('Order confirmed by store team.');
-    expect(timeline.textContent).toContain('By Customer');
-    expect(timeline.textContent).toContain('By Store Team');
-    const entries = timeline.findAll(
+    expect(detail.textContent).toContain('Fulfillment Timeline');
+    expect(detail.textContent).toContain('Order Created (PENDING)');
+    expect(detail.textContent).toContain('PENDING → CONFIRMED');
+    expect(detail.textContent).toContain('Order confirmed by store team.');
+    expect(detail.textContent).toContain('Updated by CUSTOMER');
+    const entries = detail.findAll(
       (el) => el.classList.contains('order-timeline-item')
     );
     expect(entries.length).toBe(2);
@@ -1379,10 +1414,8 @@ describe('Order Details Page — Rendering & Cancellation', () => {
       fakeDoc.getElementById('header-orders-link').getAttribute('aria-current')
     ).toBe('page');
     expect(
-      fakeDoc.getElementById('order-details-workspace').classList.contains(
-        'hidden'
-      )
-    ).toBe(false);
+      fakeDoc.getElementById('order-state-mount').classList.contains('hidden')
+    ).toBe(true);
   });
 
   it('shows a guided panel when orderId is missing and never calls the orders API', async () => {
@@ -1390,33 +1423,31 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     const server = createOrdersServer();
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
-    const stateMount = fakeDoc.getElementById('order-details-state-mount');
-    expect(stateMount.textContent).toContain('Order ID Missing');
+    const stateMount = fakeDoc.getElementById('order-state-mount');
+    expect(stateMount.textContent).toContain('Order Not Specified');
     expect(
-      fakeDoc.getElementById('order-details-workspace').classList.contains(
-        'hidden'
-      )
+      fakeDoc.getElementById('order-detail-mount').classList.contains('hidden')
     ).toBe(true);
     expect(
       server.calls.some((c) => c.url.startsWith('/api/orders'))
     ).toBe(false);
   });
 
-  it('rejects a malformed orderId locally without an API call', async () => {
+  it('surfaces a malformed orderId through the backend not-found state (server is authority)', async () => {
     globalThis.window.location.search = '?orderId=not-a-uuid';
     const server = createOrdersServer();
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
     expect(
-      fakeDoc.getElementById('order-details-state-mount').textContent
-    ).toContain('Invalid Order ID');
+      fakeDoc.getElementById('order-state-mount').textContent
+    ).toContain('Order Not Found');
     expect(
       server.calls.some((c) => c.url.startsWith('/api/orders'))
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it('shows the not-found state for an order the backend does not return', async () => {
@@ -1424,13 +1455,17 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     const server = createOrdersServer({ details: {} });
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
-    const stateMount = fakeDoc.getElementById('order-details-state-mount');
+    const stateMount = fakeDoc.getElementById('order-state-mount');
     expect(stateMount.textContent).toContain('Order Not Found');
     const backLink = stateMount.findAll(
-      (el) => el.tagName === 'A' && el.textContent === 'Back to Order History'
+      (el) =>
+        el.tagName === 'A' &&
+        (el.textContent === 'View My Orders' ||
+          el.textContent === 'Return to My Orders')
     )[0];
+    expect(backLink).toBeTruthy();
     expect(backLink.getAttribute('href')).toBe('/pages/orders.html');
     expect(
       server.calls.some((c) => c.url.startsWith('/api/orders'))
@@ -1460,54 +1495,52 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     });
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
-    const cancelBtn = fakeDoc.getElementById('order-cancel-btn');
-    expect(cancelBtn).toBeTruthy();
-    expect(cancelBtn.disabled).toBe(false);
+    const cancelForm = fakeDoc.getElementById('order-cancel-form');
+    expect(cancelForm).toBeTruthy();
+    const reasonInput = fakeDoc.getElementById('order-cancel-reason-input');
+    reasonInput.value = 'Ordered wrong item';
 
     // 1. Declining the confirmation dialog cancels nothing
-    let cancelPromise = cancelBtn.dispatchEvent('click');
+    let submitPromise = cancelForm.dispatchEvent('submit');
     let cancelDialogBtn = fakeDoc.body.findAll(
       (el) => el.getAttribute('data-confirm-action') === 'cancel'
     )[0];
     expect(cancelDialogBtn).toBeTruthy();
     await cancelDialogBtn.dispatchEvent('click');
-    await cancelPromise;
+    await submitPromise;
     expect(server.cancelRequests).toHaveLength(0);
-    expect(fakeDoc.getElementById('order-cancel-btn').disabled).toBe(false);
+    expect(fakeDoc.getElementById('order-cancel-form')).toBeTruthy();
 
     // 2. Confirming sends exactly one POST with the reason body + CSRF
-    cancelPromise = fakeDoc.getElementById('order-cancel-btn').dispatchEvent('click');
+    submitPromise = fakeDoc.getElementById('order-cancel-form').dispatchEvent('submit');
     const confirmDialogBtn = fakeDoc.body.findAll(
       (el) => el.getAttribute('data-confirm-action') === 'confirm'
     )[0];
     expect(confirmDialogBtn).toBeTruthy();
     await confirmDialogBtn.dispatchEvent('click');
-    await cancelPromise;
+    await submitPromise;
 
     expect(server.cancelRequests).toHaveLength(1);
     const cancelReq = server.cancelRequests[0];
     expect(cancelReq.orderId).toBe(ORDER_ID);
     expect(Object.keys(cancelReq.body)).toEqual(['reason']);
+    expect(cancelReq.body.reason).toBe('Ordered wrong item');
     expect(cancelReq.headers['X-CSRF-Token']).toBe('csrf-orders-token');
     expect(cancelReq.headers['X-Idempotency-Key']).toBeUndefined();
 
     // 3. Backend-confirmed result rendered: CANCELLED + reason + new timeline
-    const header = fakeDoc.getElementById('order-details-header-container');
-    expect(header.textContent).toContain('Cancelled');
-    expect(header.textContent).toContain('Customer requested order cancellation');
-    const badges = header.findAll(
-      (el) => el.getAttribute('data-role') === 'order-status-badge'
-    );
-    expect(badges[0].textContent).toBe('Cancelled');
-    expect(
-      fakeDoc.getElementById('order-cancel-btn')
-    ).toBeNull(); // no longer eligible
-    const timeline = fakeDoc.getElementById(
-      'order-details-timeline-container'
-    );
-    expect(timeline.textContent).toContain('Pending → Cancelled');
+    await vi.waitFor(() => {
+      const detail = fakeDoc.getElementById('order-detail-mount');
+      expect(detail.textContent).toContain('Cancellation Record');
+      expect(detail.textContent).toContain('Order Cancelled');
+      expect(detail.textContent).toContain('Ordered wrong item');
+      expect(detail.textContent).toContain('Cancelled');
+      expect(detail.textContent).toContain('PENDING → CANCELLED');
+      // No longer eligible — the cancel form is gone
+      expect(fakeDoc.getElementById('order-cancel-form')).toBeNull();
+    });
     expect(
       globalThis.window.localStorage.setItem
     ).not.toHaveBeenCalled();
@@ -1523,15 +1556,15 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     });
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
-    const cancelBtn = fakeDoc.getElementById('order-cancel-btn');
-    // Two synchronous clicks before the confirmation dialog resolves
-    const first = cancelBtn.dispatchEvent('click');
-    const second = cancelBtn.dispatchEvent('click');
-    await second; // second click hits the in-flight guard immediately
+    const cancelForm = fakeDoc.getElementById('order-cancel-form');
+    // Two synchronous submits before either confirmation dialog resolves.
+    // The second submit replaces the first dialog (single active backdrop);
+    // both submits wait on their dialog promise, so confirm BEFORE awaiting.
+    const first = cancelForm.dispatchEvent('submit');
+    const second = cancelForm.dispatchEvent('submit');
 
-    // Only one confirmation dialog was ever opened
     const dialogs = fakeDoc.body.findAll(
       (el) => el.getAttribute('data-dialog') === 'confirm'
     );
@@ -1540,16 +1573,22 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     const confirmBtn = fakeDoc.body.findAll(
       (el) => el.getAttribute('data-confirm-action') === 'confirm'
     )[0];
+    expect(confirmBtn).toBeTruthy();
     await confirmBtn.dispatchEvent('click');
-    await first;
+    await second;
+    // NOTE: the orphaned first dialog promise never settles — do not await it.
 
     // Exactly one POST reached the backend
-    expect(server.cancelRequests).toHaveLength(1);
-    // After the backend-confirmed result the action is no longer offered
-    expect(fakeDoc.getElementById('order-cancel-btn')).toBeNull();
-    expect(
-      fakeDoc.getElementById('order-details-header-container').textContent
-    ).toContain('Cancelled');
+    await vi.waitFor(() => {
+      expect(server.cancelRequests).toHaveLength(1);
+    });
+    // After the backend-confirmed result the cancel form is no longer offered
+    await vi.waitFor(() => {
+      expect(fakeDoc.getElementById('order-cancel-form')).toBeNull();
+      expect(
+        fakeDoc.getElementById('order-detail-mount').textContent
+      ).toContain('Cancelled');
+    });
   });
 
   it('offers no cancellation action for ineligible orders (backend is authority)', async () => {
@@ -1560,18 +1599,23 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     });
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
-    expect(fakeDoc.getElementById('order-cancel-btn')).toBeNull();
-    expect(fakeDoc.getElementById('order-details-header-container').textContent).toContain(
-      'Shipped'
+    expect(fakeDoc.getElementById('order-cancel-form')).toBeNull();
+    const detail = fakeDoc.getElementById('order-detail-mount');
+    expect(detail.textContent).toContain('Shipped');
+    expect(detail.textContent).toContain(
+      'This order is currently SHIPPED and can no longer be cancelled online.'
     );
+    expect(
+      fakeDoc.getElementById('order-detail-status-badge').textContent
+    ).toBe('Shipped');
     expect(server.cancelRequests).toHaveLength(0);
   });
 
-  it('surfaces backend cancellation rejection and refreshes the real order state', async () => {
-    // The order was already cancelled elsewhere: backend rejects with 409,
-    // then the silent refresh returns the actual CANCELLED state.
+  it('surfaces backend cancellation rejection without assuming a result', async () => {
+    // The backend rejects with 409 — the page surfaces the message and keeps
+    // rendering the order state it actually holds (never an assumed one).
     const server = createOrdersServer({
       details: {
         [ORDER_ID]: buildOrderDetail({ orderStatus: 'PENDING' })
@@ -1584,74 +1628,32 @@ describe('Order Details Page — Rendering & Cancellation', () => {
           details: { code: 'ORDER_ALREADY_CANCELLED' }
         })
     });
-    // The detail endpoint keeps returning the PENDING order until the cancel
-    // attempt happens; afterwards it reflects the true CANCELLED state that
-    // another actor (e.g. the store team) already produced.
-    const originalDetail = server.state.details[ORDER_ID];
-    server.state.detailImpl = async (url, opts, api) => {
-      if (api.cancelRequests.length === 0) {
-        return createJsonResponse(200, {
-          success: true,
-          message: 'Order details retrieved',
-          data: { order: originalDetail }
-        });
-      }
-      return createJsonResponse(200, {
-        success: true,
-        message: 'Order details retrieved',
-        data: {
-          order: {
-            ...originalDetail,
-            orderStatus: 'CANCELLED',
-            cancelledAt: '2026-12-15T10:30:00.000Z',
-            cancellationReason: 'Cancelled by store team',
-            statusHistory: [
-              ...(originalDetail.statusHistory || []),
-              {
-                id: 'h-reject',
-                orderId: ORDER_ID,
-                actorUserId: 'admin-1',
-                actorRole: 'ADMIN',
-                previousOrderStatus: 'PENDING',
-                newOrderStatus: 'CANCELLED',
-                previousPaymentStatus: 'PENDING',
-                newPaymentStatus: 'FAILED',
-                note: 'Cancelled by store team',
-                createdAt: '2026-12-15T10:30:00.000Z'
-              }
-            ]
-          }
-        }
-      });
-    };
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
-    expect(fakeDoc.getElementById('order-cancel-btn')).toBeTruthy();
+    await initOrderDetailPage({ fetchImpl: server.fetch });
+    expect(fakeDoc.getElementById('order-cancel-form')).toBeTruthy();
 
-    const cancelPromise = fakeDoc.getElementById('order-cancel-btn').dispatchEvent('click');
+    fakeDoc.getElementById('order-cancel-reason-input').value =
+      'Trying to cancel';
+    const submitPromise = fakeDoc
+      .getElementById('order-cancel-form')
+      .dispatchEvent('submit');
     const confirmBtn = fakeDoc.body.findAll(
       (el) => el.getAttribute('data-confirm-action') === 'confirm'
     )[0];
     await confirmBtn.dispatchEvent('click');
-    await cancelPromise;
+    await submitPromise;
 
-    // Exactly one attempt; rejection surfaced; actual state refreshed
+    // Exactly one attempt; the backend rejection message reached the customer
     expect(server.cancelRequests).toHaveLength(1);
-    await vi.waitFor(() => {
-      const header = fakeDoc.getElementById('order-details-header-container');
-      expect(header.textContent).toContain('Cancelled by store team');
-      expect(fakeDoc.getElementById('order-cancel-btn')).toBeNull();
-    });
-    // The backend rejection message was surfaced to the customer (toast)
     expect(fakeDoc.body.textContent).toContain(
       'Order has already been cancelled'
     );
-    // The page shows the backend's real state — never an assumed one
-    const badges = fakeDoc
-      .getElementById('order-details-header-container')
-      .findAll((el) => el.getAttribute('data-role') === 'order-status-badge');
-    expect(badges[0].textContent).toBe('Cancelled');
+    // The page never claims a cancellation the backend did not confirm
+    expect(fakeDoc.getElementById('order-cancel-form')).toBeTruthy();
+    expect(
+      fakeDoc.getElementById('order-detail-status-badge').textContent
+    ).toBe('Pending');
   });
 
   it('recovers when the session expires during order details load (401)', async () => {
@@ -1661,11 +1663,14 @@ describe('Order Details Page — Rendering & Cancellation', () => {
     });
     globalThis.fetch = server.fetch;
 
-    await initOrderDetailsPage({ fetchImpl: server.fetch });
+    await initOrderDetailPage({ fetchImpl: server.fetch });
 
     expect(
-      fakeDoc.getElementById('order-details-state-mount').textContent
-    ).toContain('Sign In to Access Your Orders');
+      fakeDoc.getElementById('order-state-mount').textContent
+    ).toContain('Sign In to View This Order');
+    expect(
+      fakeDoc.getElementById('order-detail-signin-btn')
+    ).toBeTruthy();
     const dialogs = fakeDoc.body.findAll(
       (el) => el.getAttribute('role') === 'dialog'
     );

@@ -108,7 +108,13 @@ export function createCorsMiddleware(env) {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id', 'X-CSRF-Token'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Request-Id',
+      'X-CSRF-Token',
+      'X-Idempotency-Key'
+    ],
     exposedHeaders: [
       'X-Request-Id',
       'X-RateLimit-Limit',

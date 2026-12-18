@@ -1,7 +1,11 @@
--- 008_trigram_search_index.down.sql
--- Drops the trigram indexes. The shared pg_trgm extension is intentionally left
--- installed (other objects may rely on it; removing it is unnecessary and could
--- fail if shared across schemas).
+-- ============================================================================
+-- MIGRATION 008 (DOWN): DROP TRIGRAM SEARCH INDEX
+-- Target Engine: PostgreSQL 15+ / Neon Serverless PostgreSQL / PGlite (previews)
+--
+-- Purpose:
+--   Removes the GIN trigram index created by 008_trigram_search_index.up.sql.
+--   Safe on environments where the index was skipped (pg_trgm unavailable):
+--   IF EXISTS makes the drop a no-op there.
+-- ============================================================================
 
-DROP INDEX IF EXISTS idx_products_name_trgm;
-DROP INDEX IF EXISTS idx_products_sku_trgm;
+DROP INDEX IF EXISTS idx_products_trgm;

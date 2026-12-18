@@ -2,7 +2,7 @@
 
 **Report Date**: 2026-12-18
 **Branch**: `arena/e12d01e3-e-commerce-project-code-alpha` (PR #1 merged into `main` @ `07be452`)
-**Basis**: Fresh execution of all test/lint/build commands today + evidence from `COMPREHENSIVE_ENGINEERING_AUDIT.md` (Prompt 11, 8.3/10) and `COMPREHENSIVE_ENGINEERING_AUDIT_2.md` (Prompt 22, 8.7/10)
+**Basis**: Fresh execution of all test/lint/build commands today + evidence from `COMPREHENSIVE_ENGINEERING_AUDIT.md` (Prompt 11, 8.3/10) and `COMPREHENSIVE_ENGINEERING_AUDIT_2_PROMPT22.md` (Prompt 22, 8.7/10). Note: `COMPREHENSIVE_ENGINEERING_AUDIT_2.md` is the parallel Cycle-2 audit (Prompts 12–21, 8.3/10) delivered from `main`.
 **Current quality gate (executed today)**: `npm test` → **15 files · 242 passed · 2 skipped · 0 failed** · `npm run lint` → exit 0 · `npm run build` → exit 0 · `npm audit` → 0 vulnerabilities
 
 ---
@@ -34,7 +34,7 @@
 | 14 | **Checkout page** — saved-address select/add/edit/delete, server-validated payable, idempotent placement, unknown-outcome recovery, backend-confirmed confirmation | ✅ Complete | `frontend-checkout.test.js` 25/25 |
 | 15 | **Order History page** (filters, pagination, empty/error states) + **Order Details page** (historical prices, address snapshot, real status timeline) + **Cancellation** (confirm dialog, duplicate-submit guard, backend-authoritative result) | ✅ Complete | `frontend-orders.test.js` 25/25 |
 | — | **Navigation** — header pill, drawer, footer, checkout→orders links (no dead routes) | ✅ Complete | static-route tests |
-| 22 | **2nd comprehensive audit** → `COMPREHENSIVE_ENGINEERING_AUDIT_2.md` | ✅ Complete | 16 open findings catalogued |
+| 22 | **2nd comprehensive audit** → `COMPREHENSIVE_ENGINEERING_AUDIT_2_PROMPT22.md` | ✅ Complete | 16 open findings catalogued (cycle-2 audit at `COMPREHENSIVE_ENGINEERING_AUDIT_2.md`) |
 
 ### Feature completion snapshot (from audit 2 matrix)
 - **18 features "Complete & Verified"** — auth, sessions, CSRF, addresses, catalog, search, product detail, cart, wishlist, checkout, COD placement, order history, order details, cancellation, RBAC, and more

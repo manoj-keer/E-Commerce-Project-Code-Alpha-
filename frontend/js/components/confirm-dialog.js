@@ -1,4 +1,4 @@
-import { createElement } from '../utils/dom.js';
+import { createElement, trapFocusInContainer } from '../utils/dom.js';
 
 let activeConfirmBackdrop = null;
 
@@ -61,6 +61,10 @@ export function openConfirmDialog({
     function onKeyDown(event) {
       if (event.key === 'Escape') {
         finish(false);
+        return;
+      }
+      if (event.key === 'Tab') {
+        trapFocusInContainer(panel, event);
       }
     }
 

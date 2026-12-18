@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateEnv } from '../../src/config/env.js';
+import { validateEnv, validateMigrationEnv } from '../../src/config/env.js';
 
 const VALID_TEST_ENV = {
   NODE_ENV: 'test',
@@ -112,6 +112,81 @@ describe('Environment Configuration Validation (env.js)', () => {
     } catch (err) {
       expect(err.message).not.toContain('SuperSecretDbPass999');
       expect(err.message).not.toContain('ShortSecretValue123');
+    }
+  });
+
+  it('rejects partial Cloudinary credentials unless all three are provided together', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_TEST_ENV,
+        CLOUDINARY_CLOUD_NAME: 'codealpha-cloud',
+        CLOUDINARY_API_KEY: '1234567890'
+      })
+    ).toThrow(/Incomplete Cloudinary configuration/i);
+
+    const complete = validateEnv({
+      ...VALID_TEST_ENV,
+      CLOUDINARY_CLOUD_NAME: 'codealpha-cloud',
+      CLOUDINARY_API_KEY: '1234567890',
+      CLOUDINARY_API_SECRET: 'cloudinary_secret_value_abc'
+    });
+    expect(complete.CLOUDINARY_CLOUD_NAME).toBe('codealpha-cloud');
+  });
+
+  it('enforces distinct, non-placeholder cryptographic secrets when NODE_ENV is production', () => {
+    expect(() =>
+      validateEnv({
+        ...VALID_TEST_ENV,
+        NODE_ENV: 'production',
+        JWT_ACCESS_SECRET: 'replace_with_unique_32_plus_char_random_access_secret'
+      })
+    ).toThrow(/template placeholder/i);
+
+    expect(() =>
+      validateEnv({
+        ...VALID_TEST_ENV,
+        NODE_ENV: 'production',
+        JWT_REFRESH_SECRET: VALID_TEST_ENV.JWT_ACCESS_SECRET
+      })
+    ).toThrow(/distinct cryptographic secrets/i);
+  });
+
+  it('validates migration CLI environment using DATABASE_URL only without requiring web secrets', () => {
+    const migrationEnv = validateMigrationEnv({
+      NODE_ENV: 'production',
+      DATABASE_URL:
+        'postgresql://mig_user:mig_pass@ep-db.us-east-2.aws.neon.tech/codealpha_prod?sslmode=require'
+    });
+
+    expect(migrationEnv.NODE_ENV).toBe('production');
+    expect(migrationEnv.DATABASE_URL).toContain('neon.tech');
+    expect(migrationEnv.DB_POOL_MAX).toBe(10);
+
+    // Web startup validateEnv MUST still reject missing web security secrets
+    expect(() =>
+      validateEnv({
+        NODE_ENV: 'production',
+        DATABASE_URL: migrationEnv.DATABASE_URL
+      })
+    ).toThrow(/FRONTEND_URL|JWT_ACCESS_SECRET|COOKIE_SECRET/i);
+  });
+
+  it('fails fast in validateMigrationEnv when DATABASE_URL is missing or invalid without leaking passwords', () => {
+    expect(() =>
+      validateMigrationEnv({
+        NODE_ENV: 'production'
+      })
+    ).toThrow(/DATABASE_URL is required/i);
+
+    const sensitiveUrl = 'mysql://admin:DbLeakCheck999@127.0.0.1:3306/wrong';
+    try {
+      validateMigrationEnv({
+        DATABASE_URL: sensitiveUrl
+      });
+      expect.unreachable('Migration validation should reject non-postgres URL');
+    } catch (err) {
+      expect(err.message).toMatch(/valid postgres/i);
+      expect(err.message).not.toContain('DbLeakCheck999');
     }
   });
 });

@@ -95,72 +95,6 @@ export function validatePurchaseQuantity(rawQuantity, availableStock) {
 }
 
 /**
- * Validates a customer delivery address form on the frontend.
- * Mirrors the authoritative backend Zod rules in
- * `backend/src/validators/address.validator.js` for immediate UX feedback only.
- * The backend remains the security boundary.
- *
- * @param {{ recipientName?: string, phone?: string, addressLine1?: string, addressLine2?: string | null, city?: string, state?: string, postalCode?: string, country?: string }} input
- * @returns {{ valid: boolean, errors: Record<string, string>, error?: string }}
- */
-export function validateAddressFormInput(input = {}) {
-  const errors = {};
-  const recipientName = String(input.recipientName || '').trim();
-  const phone = String(input.phone || '').trim();
-  const addressLine1 = String(input.addressLine1 || '').trim();
-  const addressLine2 =
-    input.addressLine2 === null || input.addressLine2 === undefined
-      ? ''
-      : String(input.addressLine2).trim();
-  const city = String(input.city || '').trim();
-  const state = String(input.state || '').trim();
-  const postalCode = String(input.postalCode || '').trim();
-  const country = String(input.country || '').trim();
-
-  if (recipientName.length < 2 || recipientName.length > 150) {
-    errors.recipientName = 'Recipient name must be 2 to 150 characters.';
-  }
-  if (
-    phone.length < 6 ||
-    phone.length > 30 ||
-    !/^[+()0-9\s.-]{6,30}$/.test(phone) ||
-    phone.replace(/\D/g, '').length < 6
-  ) {
-    errors.phone = 'Please enter a valid phone number with at least 6 digits.';
-  }
-  if (addressLine1.length < 3 || addressLine1.length > 255) {
-    errors.addressLine1 = 'Address line 1 must be 3 to 255 characters.';
-  }
-  if (addressLine2.length > 255) {
-    errors.addressLine2 = 'Address line 2 cannot exceed 255 characters.';
-  }
-  if (city.length < 2 || city.length > 100) {
-    errors.city = 'City must be 2 to 100 characters.';
-  }
-  if (state.length < 2 || state.length > 100) {
-    errors.state = 'State must be 2 to 100 characters.';
-  }
-  if (
-    postalCode.length < 3 ||
-    postalCode.length > 30 ||
-    !/^[A-Za-z0-9\s-]{3,30}$/.test(postalCode)
-  ) {
-    errors.postalCode =
-      'Postal code must be 3 to 30 characters (letters, numbers, spaces, or hyphens).';
-  }
-  if (country.length < 2 || country.length > 100) {
-    errors.country = 'Country must be 2 to 100 characters.';
-  }
-
-  const firstError = Object.values(errors)[0];
-  return {
-    valid: Object.keys(errors).length === 0,
-    errors,
-    ...(firstError ? { error: firstError } : {})
-  };
-}
-
-/**
  * Validates customer login or registration form inputs on the frontend.
  *
  * @param {{ mode: 'login' | 'register', fullName?: string, email?: string, password?: string }} input
@@ -196,3 +130,125 @@ export function validateAuthFormInput({ mode, fullName, email, password }) {
 
   return { valid: true };
 }
+
+/**
+ * Validates customer delivery address input matching backend `address.validator.js` constraints.
+ *
+ * @param {object} input
+ * @returns {{ valid: boolean, error?: string, sanitized?: object }}
+ */
+export function validateAddressFormInput(input = {}) {
+  const errors = {};
+  const recipientName = String(input.recipientName || '').trim();
+  const phone = String(input.phone || '').trim();
+  const addressLine1 = String(input.addressLine1 || '').trim();
+  const rawLine2 =
+    input.addressLine2 !== undefined && input.addressLine2 !== null
+      ? String(input.addressLine2).trim()
+      : '';
+  const addressLine2 = rawLine2.length > 0 ? rawLine2 : null;
+  const city = String(input.city || '').trim();
+  const state = String(input.state || '').trim();
+  const postalCode = String(input.postalCode || '').trim();
+  const country = String(input.country || '').trim();
+  const isDefault = Boolean(input.isDefault);
+
+  if (recipientName.length < 2 || recipientName.length > 150) {
+    errors.recipientName = 'Recipient name must be between 2 and 150 characters.';
+  }
+
+  if (
+    phone.length < 6 ||
+    phone.length > 30 ||
+    !/^[+()0-9\s.-]{6,30}$/.test(phone) ||
+    phone.replace(/\D/g, '').length < 6
+  ) {
+    errors.phone = 'Phone number must be valid and contain at least 6 digits.';
+  }
+
+  if (addressLine1.length < 3 || addressLine1.length > 255) {
+    errors.addressLine1 = 'Address line 1 must be between 3 and 255 characters.';
+  }
+
+  if (addressLine2 && addressLine2.length > 255) {
+    errors.addressLine2 = 'Address line 2 cannot exceed 255 characters.';
+  }
+
+  if (city.length < 2 || city.length > 100) {
+    errors.city = 'City must be between 2 and 100 characters.';
+  }
+
+  if (state.length < 2 || state.length > 100) {
+    errors.state = 'State / Province must be between 2 and 100 characters.';
+  }
+
+  if (
+    postalCode.length < 3 ||
+    postalCode.length > 30 ||
+    !/^[A-Za-z0-9\s-]{3,30}$/.test(postalCode)
+  ) {
+    errors.postalCode =
+      'Postal code must be 3 to 30 alphanumeric characters, spaces, or hyphens.';
+  }
+
+  if (country.length < 2 || country.length > 100) {
+    errors.country = 'Country must be between 2 and 100 characters.';
+  }
+
+  const firstError = Object.values(errors)[0];
+  if (firstError) {
+    return {
+      valid: false,
+      errors,
+      error: firstError
+    };
+  }
+
+  return {
+    valid: true,
+    errors,
+    sanitized: {
+      recipientName,
+      phone,
+      addressLine1,
+      addressLine2,
+      city,
+      state,
+      postalCode,
+      country,
+      isDefault
+    }
+  };
+}
+
+/**
+ * Validates optional customer order cancellation reason matching backend `cancelOrderSchema`.
+ *
+ * @param {string | undefined | null} rawReason
+ * @returns {{ valid: boolean, reason?: string, error?: string }}
+ */
+export function validateCancelOrderReason(rawReason) {
+  const trimmed =
+    typeof rawReason === 'string' ? rawReason.trim() : '';
+
+  if (trimmed.length === 0) {
+    return { valid: true, reason: undefined };
+  }
+
+  if (trimmed.length < 3) {
+    return {
+      valid: false,
+      error: 'Cancellation reason must be at least 3 characters if provided.'
+    };
+  }
+
+  if (trimmed.length > 500) {
+    return {
+      valid: false,
+      error: 'Cancellation reason cannot exceed 500 characters.'
+    };
+  }
+
+  return { valid: true, reason: trimmed };
+}
+

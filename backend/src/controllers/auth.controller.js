@@ -1,3 +1,4 @@
+import { formatSafeUser } from '../middleware/auth.middleware.js';
 import { issueCsrfToken } from '../middleware/csrf.middleware.js';
 import { createAuthService } from '../services/auth.service.js';
 import { asyncHandler } from '../utils/async-handler.js';
@@ -176,6 +177,54 @@ export function createAuthController({ env, authRepository }) {
   };
 
   /**
+   * GET /api/auth/session
+   * Non-throwing passive session discovery endpoint for storefront/admin bootstrap.
+   * Returns HTTP 200 with `{ authenticated: false, user: null, csrfToken }` for guests
+   * so normal unauthenticated page loads never emit spurious 401 errors or warn logs.
+   */
+  const getSession = asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const csrfToken = issueCsrfToken(res, env);
+    const rawAccessToken = req.cookies?.[ACCESS_TOKEN_COOKIE_NAME];
+
+    let authenticatedUser = null;
+
+    if (rawAccessToken) {
+      let claims = null;
+      try {
+        claims = verifyAccessToken(rawAccessToken, env);
+      } catch {
+        claims = null;
+      }
+
+      if (claims) {
+        const session = await authRepository.findSessionById(claims.sessionId);
+        if (
+          session &&
+          session.user_id === claims.userId &&
+          session.revoked_at === null &&
+          new Date() < new Date(session.expires_at)
+        ) {
+          const user = await authRepository.findUserById(claims.userId);
+          if (user && user.is_active) {
+            authenticatedUser = formatSafeUser(user);
+          }
+        }
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      data: {
+        authenticated: Boolean(authenticatedUser),
+        user: authenticatedUser,
+        csrfToken
+      },
+      requestId: req.requestId
+    });
+  });
+
+  /**
    * GET /api/auth/csrf
    */
   const getCsrf = (req, res) => {
@@ -196,6 +245,7 @@ export function createAuthController({ env, authRepository }) {
     logout,
     logoutAll,
     getMe,
+    getSession,
     getCsrf
   };
 }

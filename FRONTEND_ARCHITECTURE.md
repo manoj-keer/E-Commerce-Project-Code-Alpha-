@@ -21,6 +21,23 @@ frontend/
 │   ├── orders.html                   # Customer Order History Page (data-page="orders")
 │   ├── order-details.html            # Customer Order Details & Cancellation Page (data-page="order-details")
 │   └── wishlist.html                 # Customer Saved Wishlist Page (data-page="wishlist")
+├── admin/                            # Role-Protected Admin Console & Analytics (/admin/*.html)
+│   ├── README.md                     # Admin Console routes, security model, and limitations
+│   ├── index.html                    # Executive Overview & Analytics (data-admin-page="dashboard")
+│   ├── orders.html                   # Order Fulfillment & Transitions (data-admin-page="orders")
+│   ├── products.html                 # Product Catalog & Image CRUD (data-admin-page="products")
+│   ├── customers.html                # Customer Directory & Account Status (data-admin-page="customers")
+│   ├── inventory.html                # Inventory Control & Audit History (data-admin-page="inventory")
+│   ├── css/
+│   │   └── admin.css                 # Sidebar/topbar shell, KPI cards, SVG charts, tables, drawers
+│   └── js/
+│       ├── admin.js                  # Pre-mount /api/auth/me ADMIN role gate, nav chrome, safe formatters & sanitized audit feed renderer
+│       ├── admin-api.service.js      # Strict wrapper over /api/admin/* endpoints + XHR upload progress + CSRF + cookies
+│       ├── dashboard.js              # Analytics visualizations (SVG charts, KPI cards, audit feed)
+│       ├── orders.page.js            # Order list (search/status/payment/date filters), inspector, state-machine transition workflow & order audit trail
+│       ├── products.page.js          # Product CRUD, staged Cloudinary file upload, categories modal, integrated inventory
+│       ├── customers.page.js         # Safe customer projection & profile inspector, confirmed suspend/reactivate workflow & customer audit trail
+│       └── inventory.page.js         # Low-stock thresholds, confirmed adjustments, audit history
 ├── css/
 │   ├── styles.css                    # Master stylesheet importing modular layers
 │   ├── variables.css                 # Design tokens (palette, typography, spacing, z-index)

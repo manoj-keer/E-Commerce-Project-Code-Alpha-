@@ -79,6 +79,18 @@ export function getDatabasePool(env) {
 }
 
 /**
+ * Registers a pre-initialized PostgreSQL pool adapter as the active singleton pool.
+ * Used by local preview mode when running an embedded PGlite PostgreSQL engine.
+ *
+ * @param {object | null} customPool
+ * @returns {object | null}
+ */
+export function setDatabasePool(customPool) {
+  poolInstance = customPool || null;
+  return poolInstance;
+}
+
+/**
  * Executes a parameterized SQL query using the shared connection pool.
  *
  * @param {import('pg').Pool} pool

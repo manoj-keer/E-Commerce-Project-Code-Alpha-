@@ -55,7 +55,7 @@ export function errorMiddleware(err, req, res, _next) {
     safeMessage = err.message;
   }
 
-  logger.error('Request failed', {
+  const logPayload = {
     requestId,
     method: req.method,
     path: req.originalUrl,
@@ -63,7 +63,13 @@ export function errorMiddleware(err, req, res, _next) {
     errorName: err?.name || 'Error',
     errorCode: err?.code,
     errorMessage: err?.message
-  });
+  };
+
+  if (statusCode >= 500) {
+    logger.error('Request failed', logPayload);
+  } else {
+    logger.warn('Request failed', logPayload);
+  }
 
   res.status(statusCode).json({
     success: false,

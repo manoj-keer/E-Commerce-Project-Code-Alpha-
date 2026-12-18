@@ -1119,4 +1119,162 @@ describe('Prompt 09 — Storefront Frontend Architecture & Verification Suite', 
       ).toHaveLength(0);
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // 17. Prompt 19 — Responsive CSS Alignment, Google Fonts & Accessibility Focus Traps
+  // ---------------------------------------------------------------------------
+  describe('17. Prompt 19 — Responsive CSS Alignment, Google Fonts & Accessibility', () => {
+    const app = createApp({ env: TEST_ENV });
+
+    it('serves storefront HTML with Google Fonts preconnect, aligned CSS selectors, and removes dead api-client.js', async () => {
+      for (const route of ['/', '/pages/products.html', '/pages/product.html']) {
+        const res = await request(app).get(route);
+        expect(res.status).toBe(200);
+        expect(res.text).toContain('rel="preconnect" href="https://fonts.googleapis.com"');
+        expect(res.text).toContain('rel="preconnect" href="https://fonts.gstatic.com" crossorigin');
+        expect(res.text).toContain('fonts.googleapis.com/css2?family=JetBrains+Mono');
+        expect(res.text).not.toMatch(/\sstyle="/i);
+        expect(res.text).not.toMatch(/<style\b/i);
+        expect(res.text).not.toMatch(/<script(?![^>]*src=)/i);
+      }
+
+      const cssChecks = [
+        ['/css/components.css', ['.products-grid', '.product-card-media-wrap', '.modal-panel']],
+        ['/css/layout.css', ['.utility-bar', '.breadcrumb-nav', '.page-section']],
+        ['/css/pages/home.css', ['.hero-grid', '.hero-showcase-metrics', '.category-card-cta']],
+        ['/css/pages/catalog.css', ['.filter-sidebar', '.category-filter-btn', '.sort-select']],
+        ['/css/pages/product-detail.css', ['.pdp-grid', '.pdp-main-image-stage', '.pdp-thumb-btn']],
+        ['/css/responsive.css', ['max-width: 860px', 'max-width: 400px', 'min-height: 44px']]
+      ];
+
+      for (const [path, tokens] of cssChecks) {
+        const res = await request(app).get(path);
+        expect(res.status).toBe(200);
+        for (const token of tokens) {
+          expect(res.text).toContain(token);
+        }
+      }
+
+      const deadFileRes = await request(app).get('/js/api-client.js');
+      expect(deadFileRes.status).toBe(404);
+    });
+
+    it('renders non-nested product card interactive controls with aria-pressed and async image decoding', () => {
+      const card = createProductCard({
+        id: 'prod-p19',
+        name: 'Walnut Valet Tray',
+        slug: 'walnut-valet-tray',
+        price: '68.00',
+        stockQuantity: 9,
+        primaryImageUrl: 'https://cdn.example.com/valet.webp'
+      });
+
+      const mediaLink = card.findAll((el) => el.classList?.contains('product-card-media'))[0];
+      const wishBtn = card.findAll((el) => el.classList?.contains('product-card-wishlist-btn'))[0];
+      const img = card.findAll((el) => el.classList?.contains('product-card-img'))[0];
+
+      expect(mediaLink).toBeDefined();
+      expect(wishBtn).toBeDefined();
+      expect(mediaLink.contains(wishBtn)).toBe(false);
+      expect(wishBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(img.getAttribute('decoding')).toBe('async');
+      expect(img.getAttribute('loading')).toBe('lazy');
+    });
+
+    it('traps Tab/Shift+Tab focus inside Auth Modal and closes mobile drawer on Escape restoring focus', async () => {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: { get: () => 'application/json' },
+        json: async () => ({ success: true, data: [] })
+      });
+
+      const headerMount = createElement('header', { attrs: { id: 'site-header' } });
+      const footerMount = createElement('footer', { attrs: { id: 'site-footer' } });
+      fakeDoc.body.append(headerMount, footerMount);
+
+      await initSharedLayout({ activePage: 'home' });
+
+      const toggleBtn = headerMount.findAll((el) =>
+        el.className?.includes('mobile-menu-toggle')
+      )[0];
+      const drawer = fakeDoc.getElementById('mobile-navigation-drawer');
+      toggleBtn.focus();
+
+      await toggleBtn.dispatchEvent('click');
+      expect(drawer.classList.contains('hidden')).toBe(false);
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+
+      // Escape closes mobile drawer and returns focus to toggleBtn
+      await fakeDoc.dispatchEvent('keydown', { key: 'Escape' });
+      expect(drawer.classList.contains('hidden')).toBe(true);
+      expect(toggleBtn.getAttribute('aria-expanded')).toBe('false');
+      expect(fakeDoc.activeElement).toBe(toggleBtn);
+
+      // Auth modal sets aria-describedby and traps Tab / Shift+Tab focus
+      openAuthModal('Please sign in to save items.');
+      const dialogPanel = fakeDoc.body.findAll(
+        (el) => el.getAttribute && el.getAttribute('role') === 'dialog'
+      )[0];
+      expect(dialogPanel.getAttribute('aria-describedby')).toBe('auth-modal-note');
+
+      const closeBtn = dialogPanel.findAll(
+        (el) => el.getAttribute?.('aria-label') === 'Close authentication dialog'
+      )[0];
+      const toggleModeBtn = dialogPanel.findAll(
+        (el) => el.tagName === 'BUTTON' && el.textContent.includes('Need an account?')
+      )[0];
+
+      toggleModeBtn.focus();
+      const forwardPrevent = vi.fn();
+      await fakeDoc.dispatchEvent('keydown', { key: 'Tab', preventDefault: forwardPrevent });
+      expect(forwardPrevent).toHaveBeenCalled();
+      expect(fakeDoc.activeElement).toBe(closeBtn);
+
+      const backwardPrevent = vi.fn();
+      await fakeDoc.dispatchEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        preventDefault: backwardPrevent
+      });
+      expect(backwardPrevent).toHaveBeenCalled();
+      expect(fakeDoc.activeElement).toBe(toggleModeBtn);
+
+      await fakeDoc.dispatchEvent('keydown', { key: 'Escape' });
+      expect(fakeDoc.activeElement).toBe(toggleBtn);
+    });
+
+    it('updates PDP gallery thumbnail aria-pressed and prioritizes main product hero image', async () => {
+      const mount = createElement('div', { attrs: { id: 'product-detail-mount' } });
+      fakeDoc.body.appendChild(mount);
+
+      renderProductDetailView(mount, {
+        id: 'prod-pdp-1',
+        name: 'Architectural Desk Clock',
+        slug: 'architectural-desk-clock',
+        sku: 'ADC-01',
+        price: '145.00',
+        stockQuantity: 5,
+        description: 'Brushed anodized desk clock.',
+        images: [
+          { imageUrl: 'https://cdn.example.com/clock-1.webp', altText: 'Front view' },
+          { imageUrl: 'https://cdn.example.com/clock-2.webp', altText: 'Side view' }
+        ]
+      });
+
+      const primaryImg = fakeDoc.getElementById('pdp-primary-image');
+      expect(primaryImg.getAttribute('fetchpriority')).toBe('high');
+      expect(primaryImg.getAttribute('decoding')).toBe('async');
+
+      const thumbs = mount.findAll((el) => el.classList?.contains('pdp-thumb-btn'));
+      expect(thumbs).toHaveLength(2);
+      expect(thumbs[0].getAttribute('aria-pressed')).toBe('true');
+      expect(thumbs[1].getAttribute('aria-pressed')).toBe('false');
+
+      await thumbs[1].dispatchEvent('click');
+      expect(thumbs[0].getAttribute('aria-pressed')).toBe('false');
+      expect(thumbs[1].getAttribute('aria-pressed')).toBe('true');
+      expect(primaryImg.getAttribute('src')).toBe('https://cdn.example.com/clock-2.webp');
+    });
+  });
 });

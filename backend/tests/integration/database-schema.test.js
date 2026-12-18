@@ -130,6 +130,22 @@ describe('PostgreSQL Schema & Constraint Specification Verification (001_initial
       expect(upSql).toContain(indexName);
     }
   });
+
+  it('enforces user-scoped order idempotency and complete inventory_history ledger constraints (007)', () => {
+    const mig007 = migrations.find(
+      (m) => m.version === '007_idempotency_and_inventory_ledger'
+    );
+    expect(mig007).toBeDefined();
+    expect(mig007.upSql).toContain('uq_orders_user_idempotency_key UNIQUE (user_id, idempotency_key)');
+    expect(mig007.upSql).toContain('ORDER_DEDUCTION');
+    expect(mig007.upSql).toContain('idx_inventory_history_order_product_ref_unique');
+
+    expect(canonicalSchemaSql).toContain(
+      'CONSTRAINT uq_orders_user_idempotency_key UNIQUE (user_id, idempotency_key)'
+    );
+    expect(canonicalSchemaSql).toContain("'ORDER_DEDUCTION'");
+    expect(canonicalSchemaSql).toContain('idx_inventory_history_order_product_ref_unique');
+  });
 });
 
 /**
@@ -141,8 +157,6 @@ describe.runIf(HAS_LIVE_TEST_DATABASE)(
   'Live PostgreSQL Database Migration & Constraint Execution (Requires TEST_DATABASE_URL)',
   () => {
     let pool;
-
-    const migrations = loadMigrationFiles();
 
     beforeAll(async () => {
       pool = new pg.Pool({
@@ -159,10 +173,10 @@ describe.runIf(HAS_LIVE_TEST_DATABASE)(
       }
     });
 
-    it('1 & 2. applies migrations and tracks the latest migration in schema_migrations', async () => {
+    it('1 & 2. applies all migrations and tracks the latest version in schema_migrations', async () => {
       const status = await getMigrationStatus(pool);
-      const latestMigration = migrations[migrations.length - 1];
-      expect(status.currentVersion).toBe(latestMigration.version);
+      const migrations = loadMigrationFiles();
+      expect(status.currentVersion).toBe(migrations[migrations.length - 1].version);
       expect(status.pendingCount).toBe(0);
     });
 

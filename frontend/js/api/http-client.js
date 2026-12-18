@@ -17,7 +17,7 @@ export const CANONICAL_CSRF_ENDPOINT = '/api/auth/csrf';
 
 /**
  * In-memory CSRF token holder.
- * Hydrated from `/api/auth/csrf`, `/api/auth/me`, `/api/auth/login`, `/api/auth/register`,
+ * Hydrated from `/api/auth/csrf`, `/api/auth/session`, `/api/auth/login`, `/api/auth/register`,
  * or `X-CSRF-Token` response headers.
  *
  * Security Invariant:

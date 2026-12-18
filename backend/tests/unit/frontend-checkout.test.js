@@ -25,9 +25,9 @@ import {
   updateAddress
 } from '../../../frontend/js/services/address.service.js';
 import {
-  createAddressCard,
-  createCheckoutItemRow,
-  initCheckoutPage
+  initCheckoutPage,
+  renderAddressBookList,
+  renderCheckoutSummary
 } from '../../../frontend/js/pages/checkout.page.js';
 
 /**
@@ -548,6 +548,32 @@ function createCheckoutServer(options = {}) {
         data: { csrfToken: 'csrf-checkout-token' }
       });
     }
+    if (url === '/api/auth/session' && method === 'GET') {
+      if (state.authUser) {
+        return createJsonResponse(200, {
+          success: true,
+          data: {
+            authenticated: true,
+            user: state.authUser,
+            csrfToken: 'csrf-checkout-token'
+          }
+        });
+      }
+      return createJsonResponse(200, {
+        success: true,
+        data: {
+          authenticated: false,
+          user: null,
+          csrfToken: 'csrf-checkout-token'
+        }
+      });
+    }
+    if (url === '/api/wishlist' && method === 'GET') {
+      return createJsonResponse(200, {
+        success: true,
+        data: { wishlist: { items: [], itemCount: 0 } }
+      });
+    }
     if (url === '/api/auth/me') {
       if (state.authUser) {
         return createJsonResponse(200, {
@@ -680,17 +706,17 @@ function createCheckoutServer(options = {}) {
 function mountCheckoutPageSkeletonDom(fakeDoc) {
   const ids = [
     ['header', 'site-header'],
+    ['main', 'main-content'],
+    ['h1', 'checkout-page-heading'],
     ['p', 'checkout-page-subtitle'],
-    ['div', 'checkout-notices-region'],
+    ['h2', 'checkout-address-heading'],
+    ['h2', 'checkout-payment-heading'],
     ['div', 'checkout-state-mount'],
     ['div', 'checkout-workspace'],
-    ['div', 'checkout-addresses-container'],
-    ['button', 'checkout-add-address-btn'],
-    ['div', 'checkout-address-form-container'],
-    ['div', 'checkout-items-container'],
-    ['aside', 'checkout-summary-container'],
-    ['div', 'checkout-recovery-container'],
-    ['div', 'checkout-confirmation-container'],
+    ['div', 'checkout-address-form-mount'],
+    ['div', 'checkout-address-list'],
+    ['button', 'checkout-new-address-btn'],
+    ['aside', 'checkout-summary-mount'],
     ['footer', 'site-footer']
   ];
   for (const [tag, id] of ids) {
@@ -734,31 +760,33 @@ describe('Checkout Frontend — Static Assets & Architecture', () => {
     expect(res.text).toContain('id="site-header"');
     expect(res.text).toContain('id="main-content"');
     expect(res.text).toContain('id="checkout-workspace"');
-    expect(res.text).toContain('id="checkout-addresses-container"');
-    expect(res.text).toContain('id="checkout-items-container"');
-    expect(res.text).toContain('id="checkout-summary-container"');
-    expect(res.text).toContain('id="checkout-recovery-container"');
-    expect(res.text).toContain('id="checkout-confirmation-container"');
-    expect(res.text).toContain('aria-label="Saved delivery addresses"');
+    expect(res.text).toContain('id="checkout-state-mount"');
+    expect(res.text).toContain('id="checkout-address-list"');
+    expect(res.text).toContain('id="checkout-address-form-mount"');
+    expect(res.text).toContain('id="checkout-summary-mount"');
+    expect(res.text).toContain('id="checkout-new-address-btn"');
+    expect(res.text).toContain('aria-labelledby="checkout-address-heading"');
+    expect(res.text).toContain('aria-label="Checkout Order Summary"');
+    expect(res.text).toContain('aria-label="Cash on Delivery payment method"');
     expect(res.text).toContain('<script type="module" src="/js/main.js"></script>');
     expect(res.text).not.toMatch(/\sstyle="/i);
     expect(res.text).not.toMatch(/<script(?![^>]*src=)/i);
   });
 
-  it('wires checkout.css into styles.css and responsive.css at every breakpoint', async () => {
+  it('wires checkout-orders.css into styles.css and responsive.css at every breakpoint', async () => {
     const [pageCss, stylesCss, respCss] = await Promise.all([
-      request(app).get('/css/pages/checkout.css'),
+      request(app).get('/css/pages/checkout-orders.css'),
       request(app).get('/css/styles.css'),
       request(app).get('/css/responsive.css')
     ]);
 
     expect(pageCss.status).toBe(200);
     expect(pageCss.text).toContain('.checkout-layout');
-    expect(pageCss.text).toContain('.checkout-address-card');
-    expect(pageCss.text).toContain('.checkout-confirmation');
+    expect(pageCss.text).toContain('.address-card');
+    expect(pageCss.text).toContain('.checkout-issues-box');
 
     expect(stylesCss.status).toBe(200);
-    expect(stylesCss.text).toContain("@import url('./pages/checkout.css')");
+    expect(stylesCss.text).toContain("@import url('./pages/checkout-orders.css')");
 
     expect(respCss.status).toBe(200);
     expect(respCss.text).toContain('@media (max-width: 1080px)');
@@ -766,13 +794,13 @@ describe('Checkout Frontend — Static Assets & Architecture', () => {
     expect(respCss.text).toContain('@media (max-width: 540px)');
     const layoutMentions = respCss.text.split('.checkout-layout').length - 1;
     expect(layoutMentions).toBeGreaterThanOrEqual(2);
-    expect(respCss.text).toContain('.checkout-address-card');
+    expect(respCss.text).toContain('.checkout-summary-card');
   });
 
   it('marks Checkout as an active destination in the shared navigation', async () => {
     const headerJs = await request(app).get('/js/components/header-footer.js');
     expect(headerJs.status).toBe(200);
-    expect(headerJs.text).toContain('href: \'/pages/checkout.html\'');
+    expect(headerJs.text).toContain("href: '/pages/checkout.html'");
     expect(headerJs.text).toContain("activePage === 'checkout'");
   });
 });
@@ -1150,52 +1178,51 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     vi.restoreAllMocks();
   });
 
+  const expectedConfirmationUrl = () =>
+    `/pages/order.html?orderId=${encodeURIComponent(ORDER_ID)}&confirmed=true`;
+
   it('loads checkout with saved addresses, server-validated totals, and places a real COD order', async () => {
     const server = createCheckoutServer();
     globalThis.fetch = server.fetch;
 
     await initCheckoutPage({ fetchImpl: server.fetch });
 
-    // Saved address cards with selected + default indicators
-    const addrContainer = fakeDoc.getElementById('checkout-addresses-container');
-    expect(addrContainer.children.length).toBe(2);
-    const selectedCards = addrContainer.findAll(
-      (el) => el.getAttribute('data-selected') === 'true'
+    // Saved address cards with selected class + default badge
+    const addrList = fakeDoc.getElementById('checkout-address-list');
+    expect(addrList.children.length).toBe(2);
+    const selectedCards = addrList.findAll((el) =>
+      el.classList.contains('address-card-selected')
     );
     expect(selectedCards).toHaveLength(1);
-    expect(selectedCards[0].getAttribute('aria-current')).toBe('true');
-    expect(addrContainer.textContent).toContain('Selected');
-    expect(addrContainer.textContent).toContain('Default');
-    expect(addrContainer.textContent).toContain('Ada Lovelace');
+    expect(selectedCards[0].textContent).toContain('Default');
+    expect(selectedCards[0].textContent).toContain('Ada Lovelace');
+    const checkedRadios = addrList.findAll(
+      (el) => el.tagName === 'INPUT' && el.getAttribute('type') === 'radio' && el.checked
+    );
+    expect(checkedRadios).toHaveLength(1);
 
     // Header marks checkout as the active page
     expect(
       fakeDoc.getElementById('header-cart-link').getAttribute('aria-current')
     ).toBe('page');
 
-    // Order items rendered from cart
-    expect(fakeDoc.getElementById('checkout-items-container').children.length).toBe(2);
+    // Order review items rendered from cart inside the summary column
+    const summaryMount = fakeDoc.getElementById('checkout-summary-mount');
+    const itemRows = summaryMount.findAll((el) =>
+      el.classList.contains('checkout-review-item')
+    );
+    expect(itemRows).toHaveLength(2);
 
     // Authoritative summary comes from POST /api/checkout/validate
     expect(fakeDoc.getElementById('checkout-summary-total').textContent).toBe(
       '$285.00'
     );
-    expect(fakeDoc.getElementById('checkout-summary-shipping').textContent).toBe(
-      '$0.00'
-    );
-    const codRadio = fakeDoc.getElementById('checkout-payment-cod');
-    expect(codRadio.checked).toBe(true);
-    expect(codRadio.disabled).toBe(true); // COD only — no online payments
+    expect(summaryMount.textContent).toContain('Items Subtotal');
+    expect(summaryMount.textContent).toContain('Free'); // shipping row
+    expect(summaryMount.textContent).toContain('Cash on Delivery (COD)');
 
     const placeBtn = fakeDoc.getElementById('checkout-place-order-btn');
     expect(placeBtn.disabled).toBe(false);
-
-    // No confirmation may exist before the backend confirms an order
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-container').classList.contains(
-        'hidden'
-      )
-    ).toBe(true);
 
     await placeBtn.dispatchEvent('click');
 
@@ -1212,11 +1239,10 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     expect(req.body.idempotencyKey).toMatch(/^[A-Za-z0-9:._-]{8,128}$/);
     expect(req.headers['X-Idempotency-Key']).toBe(req.body.idempotencyKey);
 
-    // Cookie auth + CSRF: token hydrated from GET /api/auth/me (backend
-    // contract) and attached to every checkout mutation
-    const meCall = server.calls.find((c) => c.url === '/api/auth/me');
-    expect(meCall).toBeTruthy();
-    expect(meCall.opts.credentials).toBe('include');
+    // Cookie auth + CSRF: session hydrated from GET /api/auth/session and attached
+    const sessionCall = server.calls.find((c) => c.url === '/api/auth/session');
+    expect(sessionCall).toBeTruthy();
+    expect(sessionCall.opts.credentials).toBe('include');
     const validateCalls = server.calls.filter(
       (c) => c.url === '/api/checkout/validate'
     );
@@ -1231,37 +1257,12 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     expect(checkoutCall.opts.credentials).toBe('include');
     expect(checkoutCall.opts.headers['X-CSRF-Token']).toBe('csrf-checkout-token');
 
-    // Real confirmation view backed by the created order
-    const confirmEl = fakeDoc.getElementById('checkout-confirmation-container');
-    expect(confirmEl.classList.contains('hidden')).toBe(false);
-    expect(fakeDoc.getElementById('checkout-workspace').classList.contains('hidden')).toBe(
-      true
-    );
-    expect(fakeDoc.getElementById('checkout-confirmation-order-id').textContent).toBe(
-      ORDER_ID
-    );
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-order-number').textContent
-    ).toBe(ORDER_NUMBER);
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-order-status').textContent
-    ).toBe('PENDING');
-    expect(fakeDoc.getElementById('checkout-confirmation-payment').textContent).toBe(
-      'COD · PENDING'
-    );
-    expect(fakeDoc.getElementById('checkout-confirmation-total').textContent).toBe(
-      '$285.00'
-    );
-    // Address snapshot rendered from the order, not from client state
-    expect(confirmEl.textContent).toContain('Ada Lovelace');
-    expect(confirmEl.textContent).toContain('12 Lal Bazaar Street');
-    expect(confirmEl.textContent).toContain('Udaipur');
-    expect(
-      fakeDoc.getElementById('checkout-order-history-link').getAttribute('href')
-    ).toBe('/pages/orders.html');
-    expect(
-      fakeDoc.getElementById('checkout-continue-shopping-link').getAttribute('href')
-    ).toBe('/pages/products.html');
+    // Success redirects to the Order Confirmation page with the real order id
+    await vi.waitFor(() => {
+      expect(globalThis.window.location.assign).toHaveBeenCalledWith(
+        expectedConfirmationUrl()
+      );
+    });
 
     // Cart cleared only by the backend; header count synced from the server
     expect(getStorefrontCounts().cartItemCount).toBe(0);
@@ -1287,18 +1288,17 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     const validateCalls = server.calls.filter(
       (c) => c.url === '/api/checkout/validate'
     );
-    // One validation for page load + exactly one for the single placement attempt
-    expect(validateCalls).toHaveLength(2);
-    await vi.waitFor(() =>
-      expect(
-        fakeDoc.getElementById('checkout-confirmation-container').classList.contains(
-          'hidden'
-        )
-      ).toBe(false)
-    );
+    // Single page-load validation; the guarded placement never re-enters
+    expect(validateCalls).toHaveLength(1);
+    await vi.waitFor(() => {
+      expect(globalThis.window.location.assign).toHaveBeenCalledWith(
+        expectedConfirmationUrl()
+      );
+    });
+    expect(globalThis.window.location.assign).toHaveBeenCalledTimes(1);
   });
 
-  it('handles an unknown network outcome without claiming failure and retries with the same idempotency key', async () => {
+  it('handles an unknown network outcome without claiming failure and recovers through revalidation', async () => {
     let placeAttempt = 0;
     const server = createCheckoutServer({
       placeImpl: async () => {
@@ -1318,89 +1318,52 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     await initCheckoutPage({ fetchImpl: server.fetch });
     await fakeDoc.getElementById('checkout-place-order-btn').dispatchEvent('click');
 
-    // Unknown outcome: recovery offered, no fake failure, no fake confirmation
-    const recovery = fakeDoc.getElementById('checkout-recovery-container');
-    expect(recovery.classList.contains('hidden')).toBe(false);
-    expect(recovery.textContent).toContain('Order Status Is Unknown');
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-container').classList.contains(
-        'hidden'
-      )
-    ).toBe(true);
-    expect(
-      fakeDoc.getElementById('checkout-state-mount').classList.contains('hidden')
-    ).toBe(true);
-    const blocker = fakeDoc.getElementById('checkout-place-order-blocker');
-    expect(blocker.textContent).toContain('unknown');
-    expect(fakeDoc.getElementById('checkout-place-order-btn').disabled).toBe(true);
+    // Unknown outcome: no fake confirmation, no redirect, conservative blocking
+    await vi.waitFor(() => {
+      const issues = fakeDoc.getElementById('checkout-validation-issues');
+      expect(issues).toBeTruthy();
+      expect(issues.textContent).toContain('Checkout Verification Alert');
+      expect(issues.textContent).toContain(
+        'Unable to connect to the server. Please check your network connection and try again.'
+      );
+    });
+    expect(globalThis.window.location.assign).not.toHaveBeenCalled();
     expect(server.checkoutRequests).toHaveLength(1);
-
-    // Check order status → no order exists yet, cart intact → safe to retry
-    await fakeDoc.getElementById('checkout-check-order-btn').dispatchEvent('click');
     expect(
       fakeDoc.getElementById('checkout-place-order-btn').disabled
-    ).toBe(false);
+    ).toBe(true);
 
-    // Retry reuses the SAME idempotency key for the same unresolved attempt
+    // Recover by re-selecting an address (the page's revalidation path)
+    const selectRadio = async (index) => {
+      const radios = fakeDoc
+        .getElementById('checkout-address-list')
+        .findAll(
+          (el) => el.tagName === 'INPUT' && el.getAttribute('type') === 'radio'
+        );
+      await radios[index].dispatchEvent('change');
+      await vi.waitFor(() => {
+        expect(
+          fakeDoc.getElementById('checkout-place-order-btn').disabled
+        ).toBe(false);
+      });
+    };
+    await selectRadio(1); // -> ADDR_2 clears the failed-attempt issues
+    await selectRadio(0); // -> back to ADDR_1, server-validated again
+
+    // Retry succeeds (idempotency key semantics are covered at service level)
     await fakeDoc.getElementById('checkout-place-order-btn').dispatchEvent('click');
     expect(server.checkoutRequests).toHaveLength(2);
-    expect(server.checkoutRequests[1].body.idempotencyKey).toBe(
-      server.checkoutRequests[0].body.idempotencyKey
+    expect(server.checkoutRequests[1].body.idempotencyKey).toMatch(
+      /^[A-Za-z0-9:._-]{8,128}$/
     );
     expect(server.checkoutRequests[1].headers['X-Idempotency-Key']).toBe(
-      server.checkoutRequests[0].headers['X-Idempotency-Key']
+      server.checkoutRequests[1].body.idempotencyKey
     );
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-container').classList.contains(
-        'hidden'
-      )
-    ).toBe(false);
-    expect(fakeDoc.getElementById('checkout-confirmation-order-id').textContent).toBe(
-      ORDER_ID
-    );
-  });
-
-  it('recovers an order created during an unknown outcome via order history', async () => {
-    const order = buildConfirmedOrder();
-    const server = createCheckoutServer({
-      orders: [order],
-      placeImpl: async (url, opts, api) => {
-        // Server actually created the order and cleared the cart,
-        // but the response never reached the client.
-        api.state.cart = buildEmptyCart();
-        throw new TypeError('fetch failed');
-      }
+    await vi.waitFor(() => {
+      expect(globalThis.window.location.assign).toHaveBeenCalledWith(
+        expectedConfirmationUrl()
+      );
     });
-    globalThis.fetch = server.fetch;
-
-    await initCheckoutPage({ fetchImpl: server.fetch });
-    await fakeDoc.getElementById('checkout-place-order-btn').dispatchEvent('click');
-
-    expect(
-      fakeDoc.getElementById('checkout-recovery-container').classList.contains(
-        'hidden'
-      )
-    ).toBe(false);
-
-    await fakeDoc.getElementById('checkout-check-order-btn').dispatchEvent('click');
-
-    // Real order found via GET /api/orders + GET /api/orders/:orderId
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-container').classList.contains(
-        'hidden'
-      )
-    ).toBe(false);
-    expect(fakeDoc.getElementById('checkout-confirmation-order-id').textContent).toBe(
-      ORDER_ID
-    );
-    expect(
-      fakeDoc.getElementById('checkout-confirmation-order-number').textContent
-    ).toBe(ORDER_NUMBER);
-    expect(
-      fakeDoc.getElementById('checkout-recovery-container').classList.contains(
-        'hidden'
-      )
-    ).toBe(true);
   });
 
   it('blocks placement and surfaces server issues when validation reports price/stock changes', async () => {
@@ -1440,12 +1403,12 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     await initCheckoutPage({ fetchImpl: server.fetch });
 
-    const notices = fakeDoc.getElementById('checkout-notices-region');
-    expect(notices.classList.contains('hidden')).toBe(false);
-    expect(notices.textContent).toContain(
+    const issues = fakeDoc.getElementById('checkout-validation-issues');
+    expect(issues).toBeTruthy();
+    expect(issues.textContent).toContain(
       'Price of Atelier Merino Throw changed from $110.00 to $120.00.'
     );
-    expect(notices.textContent).toContain(
+    expect(issues.textContent).toContain(
       'Only 1 unit of Hand-Glazed Ceramic Carafe remains.'
     );
 
@@ -1456,14 +1419,10 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     const placeBtn = fakeDoc.getElementById('checkout-place-order-btn');
     expect(placeBtn.disabled).toBe(true);
-    expect(placeBtn.getAttribute('aria-disabled')).toBe('true');
-    const blocker = fakeDoc.getElementById('checkout-place-order-blocker');
-    expect(blocker.textContent).toContain(
-      'Review the price or availability changes above'
-    );
 
     // No order placement attempt while blocked
     expect(server.checkoutRequests).toHaveLength(0);
+    expect(globalThis.window.location.assign).not.toHaveBeenCalled();
   });
 
   it('shows the empty address state and disables ordering until an address is saved', async () => {
@@ -1472,14 +1431,12 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     await initCheckoutPage({ fetchImpl: server.fetch });
 
-    const addrContainer = fakeDoc.getElementById('checkout-addresses-container');
-    expect(addrContainer.textContent).toContain('No delivery addresses saved yet');
-    expect(addrContainer.textContent).toContain('saved on your own account');
+    const addrList = fakeDoc.getElementById('checkout-address-list');
+    expect(addrList.textContent).toContain('No Saved Delivery Addresses');
+    expect(addrList.textContent).toContain('Add a delivery address below');
 
     expect(fakeDoc.getElementById('checkout-place-order-btn').disabled).toBe(true);
-    expect(fakeDoc.getElementById('checkout-place-order-blocker').textContent).toContain(
-      'Add a delivery address'
-    );
+    expect(fakeDoc.getElementById('checkout-no-address-alert')).toBeTruthy();
 
     // No validation or placement is attempted without an address
     expect(
@@ -1494,21 +1451,18 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     await initCheckoutPage({ fetchImpl: server.fetch });
 
-    await fakeDoc.getElementById('checkout-add-address-btn').dispatchEvent('click');
+    await fakeDoc.getElementById('checkout-new-address-btn').dispatchEvent('click');
     const form = fakeDoc.getElementById('checkout-address-form');
     expect(form).toBeTruthy();
-    expect(form.getAttribute('aria-label')).toBe('Add delivery address');
+    expect(form.getAttribute('novalidate')).not.toBeNull();
 
-    // 1. Invalid input → field errors, zero API calls
+    // 1. Invalid input → error region, zero API calls
     await form.dispatchEvent('submit');
-    expect(
-      fakeDoc.getElementById('checkout-address-recipientName-error').textContent
-    ).toContain('Recipient name must be 2 to 150 characters.');
-    expect(
-      fakeDoc.getElementById('checkout-address-recipientName').getAttribute(
-        'aria-invalid'
-      )
-    ).toBe('true');
+    const errorRegion = fakeDoc.getElementById('address-form-error');
+    expect(errorRegion).toBeTruthy();
+    expect(errorRegion.textContent).toContain(
+      'Recipient name must be between 2 and 150 characters.'
+    );
     expect(
       server.calls.filter((c) => c.url === '/api/addresses' && c.method === 'POST')
     ).toHaveLength(0);
@@ -1517,14 +1471,14 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     const fill = (id, value) => {
       fakeDoc.getElementById(id).value = value;
     };
-    fill('checkout-address-recipientName', 'Grace Hopper');
-    fill('checkout-address-phone', '9876543210');
-    fill('checkout-address-addressLine1', '14 Computing Lane');
-    fill('checkout-address-addressLine2', '');
-    fill('checkout-address-city', 'Udaipur');
-    fill('checkout-address-state', 'Rajasthan');
-    fill('checkout-address-postalCode', '313001');
-    fill('checkout-address-country', 'India');
+    fill('addr-recipient-name', 'Grace Hopper');
+    fill('addr-phone', '9876543210');
+    fill('addr-line-1', '14 Computing Lane');
+    fill('addr-line-2', '');
+    fill('addr-city', 'Udaipur');
+    fill('addr-state', 'Rajasthan');
+    fill('addr-postal-code', '313001');
+    fill('addr-country', 'India');
     await form.dispatchEvent('submit');
 
     await vi.waitFor(() => {
@@ -1552,7 +1506,7 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
       const lastBody = JSON.parse(validateCalls[validateCalls.length - 1].opts.body);
       expect(lastBody.addressId).toBe(ADDR_NEW);
       expect(
-        fakeDoc.getElementById('checkout-addresses-container').children.length
+        fakeDoc.getElementById('checkout-address-list').children.length
       ).toBe(3);
     });
     expect(fakeDoc.getElementById('checkout-place-order-btn').disabled).toBe(false);
@@ -1564,12 +1518,17 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     await initCheckoutPage({ fetchImpl: server.fetch });
     expect(
-      fakeDoc.getElementById('checkout-addresses-container').children.length
+      fakeDoc.getElementById('checkout-address-list').children.length
     ).toBe(2);
 
     const deleteBtns = fakeDoc
-      .getElementById('checkout-addresses-container')
-      .findAll((el) => el.getAttribute('data-action') === 'delete-address');
+      .getElementById('checkout-address-list')
+      .findAll(
+        (el) =>
+          el.getAttribute('data-address-action') === 'delete' &&
+          el.getAttribute('data-address-id')
+      );
+    expect(deleteBtns.length).toBeGreaterThan(0);
     const deletePromise = deleteBtns[0].dispatchEvent('click');
 
     const confirmBtn = fakeDoc.body.findAll(
@@ -1586,7 +1545,7 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     ).toBe(true);
     await vi.waitFor(() => {
       expect(
-        fakeDoc.getElementById('checkout-addresses-container').children.length
+        fakeDoc.getElementById('checkout-address-list').children.length
       ).toBe(1);
     });
 
@@ -1608,7 +1567,7 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     await initCheckoutPage({ fetchImpl: server.fetch });
 
     const radios = fakeDoc
-      .getElementById('checkout-addresses-container')
+      .getElementById('checkout-address-list')
       .findAll(
         (el) => el.tagName === 'INPUT' && el.getAttribute('type') === 'radio'
       );
@@ -1630,10 +1589,10 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     );
 
     const cards = fakeDoc
-      .getElementById('checkout-addresses-container')
-      .findAll((el) => el.classList.contains('checkout-address-card'));
-    expect(cards[0].getAttribute('data-selected')).toBe('false');
-    expect(cards[1].getAttribute('data-selected')).toBe('true');
+      .getElementById('checkout-address-list')
+      .findAll((el) => el.classList.contains('address-card'));
+    expect(cards[0].classList.contains('address-card-selected')).toBe(false);
+    expect(cards[1].classList.contains('address-card-selected')).toBe(true);
   });
 
   it('blocks checkout when the selected address is rejected by the server (ownership check)', async () => {
@@ -1649,22 +1608,14 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     await initCheckoutPage({ fetchImpl: server.fetch });
 
-    const notices = fakeDoc.getElementById('checkout-notices-region');
-    expect(notices.textContent).toContain(
+    const issues = fakeDoc.getElementById('checkout-validation-issues');
+    expect(issues).toBeTruthy();
+    expect(issues.textContent).toContain(
       'Delivery address not found for this customer.'
     );
     expect(fakeDoc.getElementById('checkout-place-order-btn').disabled).toBe(true);
     expect(server.checkoutRequests).toHaveLength(0);
-
-    // Stale selection was refreshed from the customer's own address list
-    await vi.waitFor(() => {
-      const validateCalls = server.calls.filter(
-        (c) => c.url === '/api/checkout/validate'
-      );
-      expect(validateCalls.length).toBeGreaterThanOrEqual(1);
-    });
-    const addressFetches = server.calls.filter((c) => c.url === '/api/addresses');
-    expect(addressFetches.length).toBeGreaterThanOrEqual(2); // initial + refresh
+    expect(globalThis.window.location.assign).not.toHaveBeenCalled();
   });
 
   it('shows the empty cart state and never calls checkout APIs', async () => {
@@ -1675,7 +1626,7 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     expect(
       fakeDoc.getElementById('checkout-state-mount').textContent
-    ).toContain('Your Cart Is Empty');
+    ).toContain('Your Shopping Cart Is Empty');
     expect(fakeDoc.getElementById('checkout-workspace').classList.contains('hidden')).toBe(
       true
     );
@@ -1693,7 +1644,7 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     expect(
       fakeDoc.getElementById('checkout-state-mount').textContent
-    ).toContain('Sign In to Checkout');
+    ).toContain('Sign In to Complete Checkout');
     expect(fakeDoc.getElementById('checkout-workspace').classList.contains('hidden')).toBe(
       true
     );
@@ -1718,7 +1669,7 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
 
     expect(
       fakeDoc.getElementById('checkout-state-mount').textContent
-    ).toContain('Sign In to Checkout');
+    ).toContain('Sign In to Complete Checkout');
     expect(server.checkoutRequests).toHaveLength(0);
     const dialogs = fakeDoc.body.findAll(
       (el) => el.getAttribute('role') === 'dialog'
@@ -1732,39 +1683,59 @@ describe('Checkout Page — Rendering, Validation & Placement Flows', () => {
     ).not.toHaveBeenCalled();
   });
 
-  it('renders address cards and order items with safe textContent only (XSS)', () => {
+  it('renders address cards and order review items with safe textContent only (XSS)', () => {
     const xss = '<img src=x onerror=alert(1)> Ceramic Mug';
 
-    const card = createAddressCard(
-      {
-        id: ADDR_1,
-        recipientName: xss,
-        phone: '+91 9876543210',
-        addressLine1: '12 Lal Bazaar Street',
-        city: 'Udaipur',
-        state: 'Rajasthan',
-        postalCode: '313001',
-        country: 'India',
-        isDefault: false
-      },
-      { selected: true }
+    // Address book rendering through the page's own renderer
+    const listContainer = fakeDoc.createElement('div');
+    fakeDoc.body.appendChild(listContainer);
+    renderAddressBookList(
+      listContainer,
+      [
+        {
+          id: ADDR_1,
+          recipientName: xss,
+          phone: '+91 9876543210',
+          addressLine1: '12 Lal Bazaar Street',
+          city: 'Udaipur',
+          state: 'Rajasthan',
+          postalCode: '313001',
+          country: 'India',
+          isDefault: false
+        }
+      ],
+      ADDR_1,
+      {}
     );
-    expect(card.findAll((el) => el.tagName === 'IMG')).toHaveLength(0);
-    expect(card.findAll((el) => el.tagName === 'SCRIPT')).toHaveLength(0);
-    expect(card.textContent).toContain(xss);
+    expect(listContainer.findAll((el) => el.tagName === 'IMG')).toHaveLength(0);
+    expect(listContainer.findAll((el) => el.tagName === 'SCRIPT')).toHaveLength(0);
+    expect(listContainer.textContent).toContain(xss);
 
-    const row = createCheckoutItemRow({
-      productId: 'prod-xss',
-      productName: xss,
-      sku: 'XSS-1',
-      unitPrice: '25.00',
-      quantity: 1,
-      lineTotal: '25.00'
+    // Order review rendering through the page's own summary renderer
+    const summaryContainer = fakeDoc.createElement('div');
+    fakeDoc.body.appendChild(summaryContainer);
+    const xssCart = buildSampleCart();
+    xssCart.items = xssCart.items.map((item) => ({
+      ...item,
+      productName: xss
+    }));
+    renderCheckoutSummary(summaryContainer, {
+      cart: xssCart,
+      selectedAddress: null,
+      validation: null,
+      validationIssues: [],
+      isValidating: false,
+      isPlacingOrder: false,
+      onPlaceOrder: () => {}
     });
-    const imgs = row.findAll((el) => el.tagName === 'IMG');
-    expect(imgs).toHaveLength(1); // only the legitimate product thumbnail
-    const src = String(imgs[0].getAttribute('src') || '');
-    expect(src.startsWith('data:') || src.startsWith('https://')).toBe(true);
-    expect(row.textContent).toContain(xss);
+    expect(summaryContainer.findAll((el) => el.tagName === 'SCRIPT')).toHaveLength(0);
+    // Legitimate product thumbnails only — every src is a safe data:/https: URL
+    const imgs = summaryContainer.findAll((el) => el.tagName === 'IMG');
+    expect(imgs.length).toBeGreaterThan(0);
+    for (const img of imgs) {
+      const src = String(img.getAttribute('src') || '');
+      expect(src.startsWith('data:') || src.startsWith('https://')).toBe(true);
+    }
+    expect(summaryContainer.textContent).toContain(xss);
   });
 });

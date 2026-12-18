@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Admin Inventory Overview, Low-Stock Indicators, Stock Adjustments, and Audit History — CodeAlpha E-Commerce Platform."
+    />
+    <title>Inventory Control — CodeAlpha Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/admin/css/admin.css" />
+  </head>
+  <body class="admin-body" data-admin-page="inventory">
+    <a href="#admin-main-content" class="skip-link">Skip to main content</a>
+
+    <div id="admin-gate-mount" class="admin-gate-viewport"></div>
+
+    <div id="admin-shell-root" class="admin-shell hidden">
+      <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop"></div>
+      <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin Sidebar"></aside>
+
+      <div class="admin-main-column">
+        <header id="admin-topbar" class="admin-topbar"></header>
+
+        <main id="admin-main-content" class="admin-content">
+          <div class="admin-page-header">
+            <div>
+              <span class="section-eyebrow">Warehouse Integrity</span>
+              <h1 class="admin-page-title">Inventory Control</h1>
+              <p class="admin-page-subtitle">
+                Monitor live stock health, filter low-stock or out-of-stock SKUs, apply audited stock adjustments, and review inventory history.
+              </p>
+            </div>
+          </div>
+
+          <section aria-labelledby="inventory-summary-heading">
+            <h2 id="inventory-summary-heading" class="sr-only">Inventory Stock Summary</h2>
+            <div id="inventory-summary-grid" class="kpi-grid" aria-live="polite"></div>
+          </section>
+
+          <form id="inventory-filter-form" class="admin-toolbar" aria-label="Filter Inventory">
+            <div class="admin-toolbar-field is-search">
+              <label for="inventory-search-input" class="form-label">Search</label>
+              <input
+                id="inventory-search-input"
+                type="search"
+                class="form-input"
+                placeholder="Product name or SKU"
+              />
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="inventory-stock-filter" class="form-label">Stock Level</label>
+              <select id="inventory-stock-filter" class="form-select">
+                <option value="all">All Stock Levels</option>
+                <option value="low_stock">Low Stock</option>
+                <option value="out_of_stock">Out of Stock</option>
+                <option value="in_stock">Healthy In Stock</option>
+              </select>
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="inventory-category-filter" class="form-label">Category</label>
+              <select id="inventory-category-filter" class="form-select">
+                <option value="">All Categories</option>
+              </select>
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="inventory-threshold-input" class="form-label">Low Threshold</label>
+              <input
+                id="inventory-threshold-input"
+                type="number"
+                class="form-input"
+                min="1"
+                max="100"
+                value="5"
+              />
+            </div>
+
+            <div class="admin-toolbar-actions">
+              <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+              <button type="button" id="inventory-filter-reset" class="btn-secondary btn-sm">
+                Reset
+              </button>
+            </div>
+          </form>
+
+          <div class="admin-split-workspace">
+            <section aria-labelledby="inventory-list-heading">
+              <h2 id="inventory-list-heading" class="sr-only">Inventory Stock Table</h2>
+              <div id="inventory-table-mount" aria-live="polite"></div>
+              <div id="inventory-pagination-mount"></div>
+            </section>
+
+            <aside id="inventory-detail-mount" aria-label="Stock Adjustment Inspector"></aside>
+          </div>
+
+          <section class="admin-panel" aria-labelledby="global-inventory-history-heading">
+            <div class="admin-panel-header">
+              <h2 id="global-inventory-history-heading" class="admin-panel-title">
+                Global Inventory Adjustment History
+              </h2>
+              <span class="admin-panel-meta">Immutable Ledger</span>
+            </div>
+            <div id="inventory-global-history-mount" aria-live="polite"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/admin/js/admin.js"></script>
+  </body>
+</html>

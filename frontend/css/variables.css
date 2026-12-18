@@ -10,13 +10,13 @@
   /* Typography & Ink Hierarchy (WCAG AA/AAA Verified) */
   --text-primary: #141413;
   --text-secondary: #52514e;
-  --text-muted: #76746f;
+  --text-muted: #5f5d58;
   --text-on-accent: #ffffff;
 
   /* Brand & Interactive Accents */
   --accent-primary: #141413;
   --accent-hover: #2c2b29;
-  --accent-warm: #856338;
+  --accent-warm: #73532d;
   --accent-warm-subtle: #f5efe6;
 
   /* Semantic Status Colors */

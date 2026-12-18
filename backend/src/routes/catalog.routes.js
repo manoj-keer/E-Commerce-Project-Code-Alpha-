@@ -93,6 +93,12 @@ export function createCatalogRouter({
   // ===========================================================================
   // Admin Product Endpoints (RBAC: ADMIN only)
   // ===========================================================================
+  router.get(
+    '/admin/products/:id',
+    ...requireAdmin,
+    validateUuidParams('id'),
+    controller.getAdminProductById
+  );
   router.post(
     '/admin/products',
     ...requireAdmin,

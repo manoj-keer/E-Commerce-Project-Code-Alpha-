@@ -1429,12 +1429,16 @@ function createInMemoryAdminTestSystem({ empty = false } = {}) {
             slug: p.slug,
             sku: p.sku,
             price: p.price,
+            compareAtPrice: p.compare_at_price ?? null,
             stockQuantity: p.stock_quantity,
             stockStatus: classifyStockStatus(
               p.stock_quantity,
               lowStockThreshold
             ),
             isActive: p.is_active,
+            isFeatured: Boolean(p.is_featured),
+            primaryImageUrl: null,
+            createdAt: p.created_at,
             updatedAt: p.updated_at
           };
         }),

@@ -164,6 +164,44 @@ export function formatOrderRow(row, { items, statusHistory } = {}) {
   };
 }
 
+function mapOrderTransactionDatabaseError(error) {
+  if (error instanceof AppError) {
+    throw error;
+  }
+
+  if (error?.code === '23505') {
+    const constraint = String(error.constraint || error.detail || '').toLowerCase();
+    if (constraint.includes('idempotency_key')) {
+      throw new AppError(
+        'Idempotency key has already been used for a conflicting checkout request',
+        409,
+        { code: 'IDEMPOTENCY_KEY_CONFLICT' }
+      );
+    }
+    if (constraint.includes('inventory_history')) {
+      throw new AppError(
+        'Duplicate inventory ledger entry prevented for this order operation',
+        409,
+        { code: 'INVENTORY_LEDGER_DUPLICATE' }
+      );
+    }
+    throw new AppError('Order resource conflict detected', 409, {
+      code: 'ORDER_CONFLICT'
+    });
+  }
+
+  if (error?.code === '23514') {
+    const constraint = String(error.constraint || '').toLowerCase();
+    if (constraint.includes('stock') || constraint.includes('quantity')) {
+      throw new AppError('Insufficient stock: quantity cannot become negative', 409, {
+        code: 'INSUFFICIENT_STOCK'
+      });
+    }
+  }
+
+  throw error;
+}
+
 /**
  * Creates the PostgreSQL repository for Checkout validation, atomic Order creation,
  * Order history/details, Customer cancellation, and Admin order management.
@@ -445,7 +483,8 @@ export function createPgOrderRepository(pool) {
       ? computeCheckoutPayloadHash({ userId, addressId, paymentMethod })
       : null;
 
-    return withTransaction(pool, async (client) => {
+    try {
+      return await withTransaction(pool, async (client) => {
       // 1. Serialize concurrent checkout operations for this customer
       const userLock = await client.query(
         `SELECT id, is_active
@@ -461,22 +500,21 @@ export function createPgOrderRepository(pool) {
         });
       }
 
-      // 2. Idempotency check inside the serialized transaction lock
+      // 2. User-scoped idempotency check inside the serialized transaction lock
       if (idempotencyKey) {
         const existingOrderRes = await client.query(
           `SELECT id, user_id, idempotency_payload_hash
            FROM orders
-           WHERE idempotency_key = $1
+           WHERE user_id = $1 AND idempotency_key = $2
            LIMIT 1`,
-          [idempotencyKey]
+          [userId, idempotencyKey]
         );
 
         const existingOrder = existingOrderRes.rows[0];
         if (existingOrder) {
           if (
-            existingOrder.user_id !== userId ||
-            (existingOrder.idempotency_payload_hash &&
-              existingOrder.idempotency_payload_hash !== payloadHash)
+            existingOrder.idempotency_payload_hash &&
+            existingOrder.idempotency_payload_hash !== payloadHash
           ) {
             throw new AppError(
               'Idempotency key has already been used for a different checkout request payload',
@@ -647,6 +685,7 @@ export function createPgOrderRepository(pool) {
           imageUrlSnapshot: product.primary_image_url ?? null,
           unitPrice: fromIntegerCents(currentUnitCents),
           quantity,
+          previousStock: availableStock,
           lineTotal: fromIntegerCents(lineTotalCents)
         });
       }
@@ -727,7 +766,10 @@ export function createPgOrderRepository(pool) {
            SET stock_quantity = stock_quantity - $1,
                updated_at = NOW()
            WHERE id = $2 AND stock_quantity >= $1
-           RETURNING stock_quantity`,
+           RETURNING
+             (stock_quantity + $1) AS previous_quantity,
+             stock_quantity AS new_quantity,
+             stock_quantity`,
           [line.quantity, line.productId]
         );
 
@@ -736,6 +778,49 @@ export function createPgOrderRepository(pool) {
             `Concurrent inventory update prevented overselling for "${line.productNameSnapshot}"`,
             409,
             { code: 'INSUFFICIENT_STOCK' }
+          );
+        }
+
+        const updatedStockRow = stockUpdateRes.rows[0] || {};
+        const newQuantity = Number(
+          updatedStockRow.new_quantity ??
+            updatedStockRow.stock_quantity ??
+            line.previousStock - line.quantity
+        );
+        const previousQuantity = Number(
+          updatedStockRow.previous_quantity ?? newQuantity + line.quantity
+        );
+
+        const ledgerInsertRes = await client.query(
+          `INSERT INTO inventory_history (
+             product_id,
+             admin_user_id,
+             order_id,
+             actor_role,
+             previous_quantity,
+             adjustment_amount,
+             new_quantity,
+             reason,
+             reference_type
+           )
+           VALUES ($1, $2, $3, 'CUSTOMER', $4, $5, $6, $7, 'ORDER_DEDUCTION')
+           RETURNING id`,
+          [
+            line.productId,
+            userId,
+            orderId,
+            previousQuantity,
+            -line.quantity,
+            newQuantity,
+            `Order placed (${orderNumber})`
+          ]
+        );
+
+        if (ledgerInsertRes.rowCount === 0) {
+          throw new AppError(
+            'Failed to record inventory deduction audit entry',
+            500,
+            { code: 'INVENTORY_LEDGER_ERROR' }
           );
         }
       }
@@ -766,11 +851,14 @@ export function createPgOrderRepository(pool) {
         executor: client
       });
 
-      return {
-        order: createdOrder,
-        idempotentReplay: false
-      };
-    });
+        return {
+          order: createdOrder,
+          idempotentReplay: false
+        };
+      });
+    } catch (err) {
+      mapOrderTransactionDatabaseError(err);
+    }
   }
 
   /**
@@ -926,7 +1014,8 @@ export function createPgOrderRepository(pool) {
    * @param {{ userId: string, orderId: string, reason: string }} input
    */
   async function cancelCustomerOrder({ userId, orderId, reason }) {
-    return withTransaction(pool, async (client) => {
+    try {
+      return await withTransaction(pool, async (client) => {
       // 1. Lock the order row strictly scoped to userId
       const orderLock = await client.query(
         `SELECT *
@@ -952,11 +1041,12 @@ export function createPgOrderRepository(pool) {
         });
       }
 
-      // 3. Load order items and lock referenced products in deterministic UUID order
+      // 3. Load aggregated order items and lock referenced products in deterministic UUID order
       const itemsRes = await client.query(
-        `SELECT product_id, quantity
+        `SELECT product_id, SUM(quantity)::int AS quantity
          FROM order_items
          WHERE order_id = $1
+         GROUP BY product_id
          ORDER BY product_id ASC`,
         [orderId]
       );
@@ -976,13 +1066,67 @@ export function createPgOrderRepository(pool) {
         );
 
         for (const item of itemsRes.rows) {
-          await client.query(
+          const restockQty = Number(item.quantity);
+          const restockRes = await client.query(
             `UPDATE products
              SET stock_quantity = stock_quantity + $1,
                  updated_at = NOW()
-             WHERE id = $2`,
-            [item.quantity, item.product_id]
+             WHERE id = $2
+             RETURNING
+               (stock_quantity - $1) AS previous_quantity,
+               stock_quantity AS new_quantity,
+               stock_quantity`,
+            [restockQty, item.product_id]
           );
+
+          if (restockRes.rowCount === 0) {
+            throw new AppError(
+              `Referenced product "${item.product_id}" not found during order cancellation restock`,
+              409,
+              { code: 'PRODUCT_RESTOCK_FAILED' }
+            );
+          }
+
+          const restockRow = restockRes.rows[0] || {};
+          const newQuantity = Number(
+            restockRow.new_quantity ?? restockRow.stock_quantity
+          );
+          const previousQuantity = Number(
+            restockRow.previous_quantity ?? newQuantity - restockQty
+          );
+
+          const ledgerInsertRes = await client.query(
+            `INSERT INTO inventory_history (
+               product_id,
+               admin_user_id,
+               order_id,
+               actor_role,
+               previous_quantity,
+               adjustment_amount,
+               new_quantity,
+               reason,
+               reference_type
+             )
+             VALUES ($1, $2, $3, 'CUSTOMER', $4, $5, $6, $7, 'RETURN_RESTOCK')
+             RETURNING id`,
+            [
+              item.product_id,
+              userId,
+              orderId,
+              previousQuantity,
+              restockQty,
+              newQuantity,
+              `Customer cancelled order (${orderRow.order_number})`
+            ]
+          );
+
+          if (ledgerInsertRes.rowCount === 0) {
+            throw new AppError(
+              'Failed to record inventory restoration audit entry',
+              500,
+              { code: 'INVENTORY_LEDGER_ERROR' }
+            );
+          }
         }
       }
 
@@ -1000,6 +1144,7 @@ export function createPgOrderRepository(pool) {
              updated_at = NOW()
          WHERE id = $3
            AND user_id = $4
+           AND order_status IN ('PENDING', 'CONFIRMED')
            AND inventory_restored_at IS NULL
          RETURNING id`,
         [nextPaymentStatus, reason, orderId, userId]
@@ -1036,6 +1181,9 @@ export function createPgOrderRepository(pool) {
 
       return findOrderWithDetails(orderId, { userId, executor: client });
     });
+    } catch (err) {
+      mapOrderTransactionDatabaseError(err);
+    }
   }
 
   /**
@@ -1058,7 +1206,8 @@ export function createPgOrderRepository(pool) {
     targetPaymentStatus,
     note
   }) {
-    return withTransaction(pool, async (client) => {
+    try {
+      return await withTransaction(pool, async (client) => {
       const orderLock = await client.query(
         `SELECT *
          FROM orders
@@ -1092,9 +1241,10 @@ export function createPgOrderRepository(pool) {
 
       if (requiresInventoryRestore && orderRow.inventory_restored_at === null) {
         const itemsRes = await client.query(
-          `SELECT product_id, quantity
+          `SELECT product_id, SUM(quantity)::int AS quantity
            FROM order_items
            WHERE order_id = $1
+           GROUP BY product_id
            ORDER BY product_id ASC`,
           [orderId]
         );
@@ -1114,17 +1264,71 @@ export function createPgOrderRepository(pool) {
           );
 
           for (const item of itemsRes.rows) {
-            await client.query(
+            const restockQty = Number(item.quantity);
+            const restockRes = await client.query(
               `UPDATE products
                SET stock_quantity = stock_quantity + $1,
                    updated_at = NOW()
-               WHERE id = $2`,
-              [item.quantity, item.product_id]
+               WHERE id = $2
+               RETURNING
+                 (stock_quantity - $1) AS previous_quantity,
+                 stock_quantity AS new_quantity,
+                 stock_quantity`,
+              [restockQty, item.product_id]
             );
+
+            if (restockRes.rowCount === 0) {
+              throw new AppError(
+                `Referenced product "${item.product_id}" not found during admin order cancellation restock`,
+                409,
+                { code: 'PRODUCT_RESTOCK_FAILED' }
+              );
+            }
+
+            const restockRow = restockRes.rows[0] || {};
+            const newQuantity = Number(
+              restockRow.new_quantity ?? restockRow.stock_quantity
+            );
+            const previousQuantity = Number(
+              restockRow.previous_quantity ?? newQuantity - restockQty
+            );
+
+            const ledgerInsertRes = await client.query(
+              `INSERT INTO inventory_history (
+                 product_id,
+                 admin_user_id,
+                 order_id,
+                 actor_role,
+                 previous_quantity,
+                 adjustment_amount,
+                 new_quantity,
+                 reason,
+                 reference_type
+               )
+               VALUES ($1, $2, $3, 'ADMIN', $4, $5, $6, $7, 'RETURN_RESTOCK')
+               RETURNING id`,
+              [
+                item.product_id,
+                adminUserId,
+                orderId,
+                previousQuantity,
+                restockQty,
+                newQuantity,
+                `Admin cancelled order (${orderRow.order_number})`
+              ]
+            );
+
+            if (ledgerInsertRes.rowCount === 0) {
+              throw new AppError(
+                'Failed to record inventory restoration audit entry',
+                500,
+                { code: 'INVENTORY_LEDGER_ERROR' }
+              );
+            }
           }
         }
 
-        await client.query(
+        const cancelUpdateRes = await client.query(
           `UPDATE orders
            SET order_status = $1,
                payment_status = $2,
@@ -1132,9 +1336,16 @@ export function createPgOrderRepository(pool) {
                cancellation_reason = $3,
                inventory_restored_at = NOW(),
                updated_at = NOW()
-           WHERE id = $4 AND inventory_restored_at IS NULL`,
+           WHERE id = $4 AND inventory_restored_at IS NULL
+           RETURNING id`,
           [nextOrderStatus, nextPaymentStatus, auditNote, orderId]
         );
+
+        if (cancelUpdateRes.rowCount === 0) {
+          throw new AppError('Order cancellation conflict detected', 409, {
+            code: 'ORDER_ALREADY_CANCELLED'
+          });
+        }
       } else {
         await client.query(
           `UPDATE orders
@@ -1171,6 +1382,9 @@ export function createPgOrderRepository(pool) {
 
       return findOrderWithDetails(orderId, { executor: client });
     });
+    } catch (err) {
+      mapOrderTransactionDatabaseError(err);
+    }
   }
 
   return {

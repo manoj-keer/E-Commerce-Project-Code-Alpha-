@@ -202,7 +202,8 @@ export function createCartItemRow(item, handlers = {}) {
     attrs: {
       src: imageUrl,
       alt: altText,
-      loading: 'lazy'
+      loading: 'lazy',
+      decoding: 'async'
     }
   });
 

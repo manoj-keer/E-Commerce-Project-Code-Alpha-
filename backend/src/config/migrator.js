@@ -7,11 +7,72 @@ import { logger } from '../utils/logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const DEFAULT_MIGRATIONS_DIR = path.resolve(__dirname, '../../../database/migrations');
-
-// Fixed 64-bit PostgreSQL advisory lock key for serialized schema migrations
 const MIGRATION_ADVISORY_LOCK_ID = 84920173;
 const UP_MIGRATION_FILENAME_REGEX = /^(\d{3,}_[a-z0-9_]+)\.up\.sql$/;
+
+/**
+ * Resolves the SQL migrations directory reliably across:
+ * 1. Explicit caller override (`options.migrationsDir`)
+ * 2. Environment configuration (`MIGRATIONS_DIR`)
+ * 3. Repository root execution (`<cwd>/database/migrations`)
+ * 4. Backend directory execution (`<cwd>/../database/migrations`)
+ * 5. Monorepo ancestor discovery from module location (Render `rootDir: backend`)
+ *
+ * @param {object} [options={}]
+ * @param {string} [options.migrationsDir]
+ * @param {string} [options.envMigrationsDir]
+ * @param {string} [options.cwd]
+ * @param {string} [options.moduleDir]
+ * @returns {string}
+ */
+export function resolveMigrationsDir(options = {}) {
+  if (typeof options.migrationsDir === 'string' && options.migrationsDir.trim().length > 0) {
+    return path.resolve(options.migrationsDir.trim());
+  }
+
+  const configuredEnvDir =
+    options.envMigrationsDir !== undefined
+      ? options.envMigrationsDir
+      : process.env.MIGRATIONS_DIR;
+
+  if (typeof configuredEnvDir === 'string' && configuredEnvDir.trim().length > 0) {
+    return path.resolve(configuredEnvDir.trim());
+  }
+
+  const cwd = options.cwd || process.cwd();
+  const moduleDir = options.moduleDir || __dirname;
+  const candidates = [
+    path.resolve(cwd, 'database', 'migrations'),
+    path.resolve(cwd, '..', 'database', 'migrations')
+  ];
+
+  let probeDir = moduleDir;
+  for (let depth = 0; depth < 5; depth += 1) {
+    candidates.push(path.resolve(probeDir, 'database', 'migrations'));
+    const parent = path.dirname(probeDir);
+    if (parent === probeDir) break;
+    probeDir = parent;
+  }
+
+  const uniqueCandidates = Array.from(new Set(candidates));
+  for (const candidate of uniqueCandidates) {
+    if (fs.existsSync(candidate) && fs.statSync(candidate).isDirectory()) {
+      return candidate;
+    }
+  }
+
+  throw new Error(
+    `Migrations directory could not be located. Checked: ${uniqueCandidates.join(', ')}`
+  );
+}
+
+export const DEFAULT_MIGRATIONS_DIR = (() => {
+  try {
+    return resolveMigrationsDir();
+  } catch {
+    return path.resolve(__dirname, '../../../database/migrations');
+  }
+})();
 
 /**
  * Computes a deterministic SHA-256 hex checksum of a SQL migration script.
@@ -27,8 +88,9 @@ export function computeMigrationChecksum(sqlContent) {
 
 /**
  * Discovers and validates ordered SQL migration files from the migrations directory.
+ * Fails cleanly if the directory is missing or contains zero valid `*.up.sql` migrations.
  *
- * @param {string} [migrationsDir=DEFAULT_MIGRATIONS_DIR]
+ * @param {string} [migrationsDir]
  * @returns {Array<{
  *   version: string,
  *   name: string,
@@ -39,22 +101,35 @@ export function computeMigrationChecksum(sqlContent) {
  *   checksum: string
  * }>}
  */
-export function loadMigrationFiles(migrationsDir = DEFAULT_MIGRATIONS_DIR) {
-  if (!fs.existsSync(migrationsDir)) {
-    throw new Error(`Migrations directory does not exist: ${migrationsDir}`);
+export function loadMigrationFiles(migrationsDir) {
+  const resolvedDir = migrationsDir ? path.resolve(migrationsDir) : resolveMigrationsDir();
+
+  if (!fs.existsSync(resolvedDir)) {
+    throw new Error(`Migrations directory does not exist: ${resolvedDir}`);
   }
 
-  const entries = fs.readdirSync(migrationsDir);
+  const stat = fs.statSync(resolvedDir);
+  if (!stat.isDirectory()) {
+    throw new Error(`Migrations path is not a directory: ${resolvedDir}`);
+  }
+
+  const entries = fs.readdirSync(resolvedDir);
   const upFiles = entries
     .filter((file) => UP_MIGRATION_FILENAME_REGEX.test(file))
     .sort((a, b) => a.localeCompare(b));
 
+  if (upFiles.length === 0) {
+    throw new Error(
+      `No SQL migration files (*.up.sql) were discovered in directory: ${resolvedDir}`
+    );
+  }
+
   return upFiles.map((upFile) => {
     const match = upFile.match(UP_MIGRATION_FILENAME_REGEX);
     const version = match[1];
-    const upFilePath = path.join(migrationsDir, upFile);
+    const upFilePath = path.join(resolvedDir, upFile);
     const downFile = `${version}.down.sql`;
-    const downFilePath = path.join(migrationsDir, downFile);
+    const downFilePath = path.join(resolvedDir, downFile);
     const hasDownFile = fs.existsSync(downFilePath);
 
     const upSql = fs.readFileSync(upFilePath, 'utf8');
@@ -121,7 +196,7 @@ export function verifyMigrationChecksums(diskMigrations, appliedMap) {
  * @param {string} [options.migrationsDir]
  */
 export async function getMigrationStatus(pool, options = {}) {
-  const migrationsDir = options.migrationsDir || DEFAULT_MIGRATIONS_DIR;
+  const migrationsDir = resolveMigrationsDir(options);
   const diskMigrations = loadMigrationFiles(migrationsDir);
 
   await ensureMigrationTable(pool);
@@ -175,7 +250,7 @@ export async function getMigrationStatus(pool, options = {}) {
  * @param {string} [options.migrationsDir]
  */
 export async function runMigrationsUp(pool, options = {}) {
-  const migrationsDir = options.migrationsDir || DEFAULT_MIGRATIONS_DIR;
+  const migrationsDir = resolveMigrationsDir(options);
   const diskMigrations = loadMigrationFiles(migrationsDir);
   const client = await pool.connect();
 
@@ -276,7 +351,7 @@ export async function rollbackLatestMigration(pool, options = {}) {
     );
   }
 
-  const migrationsDir = options.migrationsDir || DEFAULT_MIGRATIONS_DIR;
+  const migrationsDir = resolveMigrationsDir(options);
   const diskMigrations = loadMigrationFiles(migrationsDir);
   const client = await pool.connect();
 

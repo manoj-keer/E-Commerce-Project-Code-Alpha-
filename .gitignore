@@ -12,6 +12,7 @@ backend/.env.*
 
 # Build & coverage outputs
 dist/
+dist-frontend/
 build/
 coverage/
 backend/coverage/

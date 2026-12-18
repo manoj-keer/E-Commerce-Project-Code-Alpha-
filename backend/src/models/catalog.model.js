@@ -133,10 +133,17 @@ export function formatProductRow(row, images = []) {
  */
 export function formatInventoryHistoryRow(row) {
   if (!row) return null;
+  const orderId = row.order_id ?? row.orderId ?? null;
+  const orderNumber = row.order_number ?? row.orderNumber ?? null;
+  const actorRole = row.actor_role ?? row.actorRole ?? null;
+
   return {
     id: row.id,
     productId: row.product_id ?? row.productId,
     adminUserId: row.admin_user_id ?? row.adminUserId,
+    ...(orderId ? { orderId } : {}),
+    ...(orderNumber ? { orderNumber } : {}),
+    ...(actorRole ? { actorRole } : {}),
     ...(row.admin_email || row.admin_full_name
       ? {
           adminUser: {
@@ -636,21 +643,40 @@ export function createPgCatalogRepository(pool) {
         );
 
         const productId = insertResult.rows[0].id;
+        const normalizedStock = Number(stockQuantity);
 
-        if (stockQuantity > 0 && adminUserId) {
-          await client.query(
+        if (normalizedStock > 0) {
+          if (!adminUserId) {
+            throw new AppError(
+              'Admin user ID is required to initialize non-zero product stock',
+              400,
+              { code: 'ACTOR_REQUIRED' }
+            );
+          }
+
+          const initHistoryRes = await client.query(
             `INSERT INTO inventory_history (
                product_id,
                admin_user_id,
+               actor_role,
                previous_quantity,
                adjustment_amount,
                new_quantity,
                reason,
                reference_type
              )
-             VALUES ($1, $2, 0, $3, $3, 'Initial product inventory creation', 'INITIAL_STOCK')`,
-            [productId, adminUserId, stockQuantity]
+             VALUES ($1, $2, 'ADMIN', 0, $3, $3, 'Initial product inventory creation', 'INITIAL_STOCK')
+             RETURNING id`,
+            [productId, adminUserId, normalizedStock]
           );
+
+          if (!initHistoryRes.rows || initHistoryRes.rows.length === 0) {
+            throw new AppError(
+              'Failed to record initial product stock in inventory history',
+              500,
+              { code: 'INVENTORY_LEDGER_ERROR' }
+            );
+          }
         }
 
         return findProductById(productId, client);
@@ -811,6 +837,14 @@ export function createPgCatalogRepository(pool) {
           );
         }
 
+        if (!adminUserId) {
+          throw new AppError(
+            'Admin user ID is required for inventory adjustments',
+            400,
+            { code: 'ACTOR_REQUIRED' }
+          );
+        }
+
         await client.query(
           `UPDATE products
            SET stock_quantity = $1, updated_at = NOW()
@@ -822,17 +856,20 @@ export function createPgCatalogRepository(pool) {
           `INSERT INTO inventory_history (
              product_id,
              admin_user_id,
+             actor_role,
              previous_quantity,
              adjustment_amount,
              new_quantity,
              reason,
              reference_type
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           VALUES ($1, $2, 'ADMIN', $3, $4, $5, $6, $7)
            RETURNING
              id,
              product_id,
              admin_user_id,
+             order_id,
+             actor_role,
              previous_quantity,
              adjustment_amount,
              new_quantity,
@@ -849,6 +886,14 @@ export function createPgCatalogRepository(pool) {
             referenceType
           ]
         );
+
+        if (!auditInsert.rows || auditInsert.rows.length === 0) {
+          throw new AppError(
+            'Failed to record inventory adjustment history entry',
+            500,
+            { code: 'INVENTORY_LEDGER_ERROR' }
+          );
+        }
 
         const updatedProduct = await findProductById(productId, client);
         return {
@@ -884,6 +929,9 @@ export function createPgCatalogRepository(pool) {
          ih.id,
          ih.product_id,
          ih.admin_user_id,
+         ih.order_id,
+         ih.actor_role,
+         o.order_number,
          ih.previous_quantity,
          ih.adjustment_amount,
          ih.new_quantity,
@@ -894,6 +942,7 @@ export function createPgCatalogRepository(pool) {
          u.email AS admin_email
        FROM inventory_history ih
        LEFT JOIN users u ON u.id = ih.admin_user_id
+       LEFT JOIN orders o ON o.id = ih.order_id
        WHERE ih.product_id = $1
        ORDER BY ih.created_at DESC, ih.id DESC
        LIMIT $2 OFFSET $3`,

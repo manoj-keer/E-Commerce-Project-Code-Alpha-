@@ -1318,9 +1318,19 @@ export function createPgAdminRepository(pool) {
          p.slug,
          p.sku,
          p.price,
+         p.compare_at_price,
          p.stock_quantity,
          p.is_active,
-         p.updated_at
+         p.is_featured,
+         p.created_at,
+         p.updated_at,
+         (
+           SELECT pi.image_url
+           FROM product_images pi
+           WHERE pi.product_id = p.id
+           ORDER BY pi.is_primary DESC, pi.display_order ASC, pi.created_at ASC
+           LIMIT 1
+         ) AS primary_image_url
        FROM products p
        INNER JOIN categories c ON c.id = p.category_id
        ${whereSql}
@@ -1366,9 +1376,16 @@ export function createPgAdminRepository(pool) {
         slug: row.slug,
         sku: row.sku,
         price: formatMoney(row.price),
+        compareAtPrice:
+          row.compare_at_price !== null && row.compare_at_price !== undefined
+            ? formatMoney(row.compare_at_price)
+            : null,
         stockQuantity: Number(row.stock_quantity || 0),
         stockStatus: classifyStockStatus(row.stock_quantity, lowStockThreshold),
         isActive: Boolean(row.is_active),
+        isFeatured: Boolean(row.is_featured),
+        primaryImageUrl: row.primary_image_url || null,
+        createdAt: row.created_at,
         updatedAt: row.updated_at
       })),
       totalItems
@@ -1425,6 +1442,9 @@ export function createPgAdminRepository(pool) {
          ih.admin_user_id,
          u.full_name AS admin_full_name,
          u.email AS admin_email,
+         ih.order_id,
+         o.order_number,
+         ih.actor_role,
          ih.previous_quantity,
          ih.adjustment_amount,
          ih.new_quantity,
@@ -1434,6 +1454,7 @@ export function createPgAdminRepository(pool) {
        FROM inventory_history ih
        INNER JOIN products p ON p.id = ih.product_id
        LEFT JOIN users u ON u.id = ih.admin_user_id
+       LEFT JOIN orders o ON o.id = ih.order_id
        ${whereSql}
        ORDER BY ih.created_at DESC, ih.id DESC
        LIMIT $${dataParams.length - 1}
@@ -1451,6 +1472,9 @@ export function createPgAdminRepository(pool) {
           sku: row.product_sku,
           slug: row.product_slug
         },
+        ...(row.order_id ? { orderId: row.order_id } : {}),
+        ...(row.order_number ? { orderNumber: row.order_number } : {}),
+        ...(row.actor_role ? { actorRole: row.actor_role } : {}),
         previousQuantity: Number(row.previous_quantity),
         previousStock: Number(row.previous_quantity),
         adjustmentAmount: Number(row.adjustment_amount),

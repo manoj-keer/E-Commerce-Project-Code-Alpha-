@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Inspect order confirmation details, delivery address snapshot, line-item totals, fulfillment timeline, and cancellation options on CodeAlpha E-Commerce Platform."
+    />
+    <title>Order Details — CodeAlpha E-Commerce Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="order">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Order Receipt &amp; Status</span>
+        <span>Immutable Purchase Snapshots · Auditable Fulfillment Timeline</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container order-detail-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <a href="/pages/orders.html">My Orders</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span id="order-breadcrumb-number" aria-current="page">Order Details</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Customer Order</span>
+          <h1 id="order-page-heading" class="section-title">Order Details</h1>
+          <p id="order-page-subtitle" class="section-desc" aria-live="polite">
+            Loading order receipt and fulfillment status...
+          </p>
+        </div>
+
+        <div class="page-header-actions">
+          <a href="/pages/orders.html" class="btn-secondary btn-sm">
+            View All Orders
+          </a>
+          <a href="/pages/products.html" class="btn-primary btn-sm">
+            Continue Shopping
+          </a>
+        </div>
+      </div>
+
+      <div
+        id="order-confirmation-mount"
+        class="hidden"
+        role="status"
+        aria-live="polite"
+      ></div>
+
+      <div id="order-state-mount" class="hidden" aria-live="polite"></div>
+
+      <div id="order-detail-mount" class="hidden" aria-live="polite"></div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

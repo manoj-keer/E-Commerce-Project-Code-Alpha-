@@ -183,6 +183,51 @@ describe('Express Backend Foundation & Integration Suite (app.js)', () => {
         requestId: response.headers['x-request-id']
       });
     });
+
+    it('permits POST /api/checkout preflight with X-Idempotency-Key, X-CSRF-Token, Content-Type, and credentials for trusted origin while rejecting untrusted preflight', async () => {
+      const app = buildTestApp();
+      const trustedOrigin = 'https://store.codealpha.dev';
+      const untrustedOrigin = 'https://evil-checkout-spoof.example.com';
+
+      const preflightRes = await request(app)
+        .options('/api/checkout')
+        .set('Origin', trustedOrigin)
+        .set('Access-Control-Request-Method', 'POST')
+        .set(
+          'Access-Control-Request-Headers',
+          'content-type,x-csrf-token,x-idempotency-key'
+        );
+
+      expect(preflightRes.status).toBe(204);
+      expect(preflightRes.headers['access-control-allow-origin']).toBe(trustedOrigin);
+      expect(preflightRes.headers['access-control-allow-credentials']).toBe('true');
+      expect(preflightRes.headers['access-control-allow-methods']).toContain('POST');
+
+      const allowedHeaders = String(
+        preflightRes.headers['access-control-allow-headers'] || ''
+      )
+        .split(',')
+        .map((h) => h.trim().toLowerCase());
+
+      expect(allowedHeaders).toContain('content-type');
+      expect(allowedHeaders).toContain('x-csrf-token');
+      expect(allowedHeaders).toContain('x-idempotency-key');
+      expect(allowedHeaders).toContain('authorization');
+      expect(allowedHeaders).toContain('x-request-id');
+
+      const blockedPreflight = await request(app)
+        .options('/api/checkout')
+        .set('Origin', untrustedOrigin)
+        .set('Access-Control-Request-Method', 'POST')
+        .set(
+          'Access-Control-Request-Headers',
+          'content-type,x-csrf-token,x-idempotency-key'
+        );
+
+      expect(blockedPreflight.status).toBe(403);
+      expect(blockedPreflight.headers['access-control-allow-origin']).toBeUndefined();
+      expect(blockedPreflight.headers['access-control-allow-credentials']).toBeUndefined();
+    });
   });
 
   describe('7. Request ID Behavior', () => {

@@ -810,7 +810,7 @@ describe('Customer Cart & Wishlist Frontend — Services, CSRF & Interactive Flo
       if (url === '/api/categories') {
         return createJsonResponse(200, { success: true, data: { categories: [] } });
       }
-      if (url === '/api/auth/me') {
+      if (url === '/api/auth/session' || url === '/api/auth/me') {
         return createJsonResponse(200, {
           success: true,
           data: {
@@ -960,7 +960,7 @@ describe('Customer Cart & Wishlist Frontend — Services, CSRF & Interactive Flo
       if (url === '/api/categories') {
         return createJsonResponse(200, { success: true, data: { categories: [] } });
       }
-      if (url === '/api/auth/me') {
+      if (url === '/api/auth/session' || url === '/api/auth/me') {
         return createJsonResponse(200, {
           success: true,
           data: {
@@ -1063,6 +1063,12 @@ describe('Customer Cart & Wishlist Frontend — Services, CSRF & Interactive Flo
       if (url === '/api/categories') {
         return createJsonResponse(200, { success: true, data: { categories: [] } });
       }
+      if (url === '/api/auth/session') {
+        return createJsonResponse(200, {
+          success: true,
+          data: { authenticated: false, user: null, csrfToken: 'csrf-guest' }
+        });
+      }
       if (url === '/api/auth/me') {
         return createJsonResponse(401, { success: false, message: 'Unauthorized' });
       }
@@ -1084,7 +1090,7 @@ describe('Customer Cart & Wishlist Frontend — Services, CSRF & Interactive Flo
       if (url === '/api/categories') {
         return createJsonResponse(200, { success: true, data: { categories: [] } });
       }
-      if (url === '/api/auth/me') {
+      if (url === '/api/auth/session' || url === '/api/auth/me') {
         return createJsonResponse(200, {
           success: true,
           data: { user: { id: 'u-1', fullName: 'Ada' }, csrfToken: 'csrf-retry' }
@@ -1138,7 +1144,7 @@ describe('Customer Cart & Wishlist Frontend — Services, CSRF & Interactive Flo
       if (url === '/api/categories') {
         return createJsonResponse(200, { success: true, data: { categories: [] } });
       }
-      if (url === '/api/auth/me') {
+      if (url === '/api/auth/session' || url === '/api/auth/me') {
         return createJsonResponse(200, {
           success: true,
           data: { user: { id: 'u-1', fullName: 'Ada' }, csrfToken: 'csrf-exp' }
@@ -1211,5 +1217,79 @@ describe('Customer Cart & Wishlist Frontend — Services, CSRF & Interactive Flo
     expect(
       describeWishlistItemAvailability({ availabilityStatus: 'INACTIVE', stockQuantity: 10, inStock: true, isActive: false }).canMoveToCart
     ).toBe(false);
+  });
+
+  it('links Cart Checkout CTA directly to /pages/checkout.html and traps Tab focus inside confirm dialogs', async () => {
+    mountCartPageSkeletonDom(fakeDoc);
+    globalThis.fetch = vi.fn(async (url) => {
+      if (url === '/api/categories') {
+        return createJsonResponse(200, { success: true, data: { categories: [] } });
+      }
+      if (url === '/api/auth/session' || url === '/api/auth/me') {
+        return createJsonResponse(200, {
+          success: true,
+          data: { user: { id: 'u-1', fullName: 'Ada' }, csrfToken: 'csrf-checkout' }
+        });
+      }
+      if (url === '/api/cart') {
+        return createJsonResponse(200, {
+          success: true,
+          data: { cart: buildSampleCart() }
+        });
+      }
+      if (url === '/api/wishlist') {
+        return createJsonResponse(200, {
+          success: true,
+          data: { wishlist: { items: [], itemCount: 0 } }
+        });
+      }
+      return createJsonResponse(404, { success: false, message: 'Not found' });
+    });
+
+    await initCartPage({ fetchImpl: globalThis.fetch });
+
+    const checkoutCta = fakeDoc.getElementById('cart-checkout-cta');
+    expect(checkoutCta.tagName).toBe('A');
+    expect(checkoutCta.getAttribute('href')).toBe('/pages/checkout.html');
+
+    // Verify confirm dialog opens from Clear Cart CTA and traps Tab focus
+    const clearBtn = fakeDoc.getElementById('cart-clear-btn');
+    clearBtn.focus();
+    const clearDialogPromise = clearBtn.dispatchEvent('click');
+    await Promise.resolve();
+
+    const confirmBackdrops = fakeDoc.body.findAll(
+      (el) => el.getAttribute('data-dialog') === 'confirm'
+    );
+    expect(confirmBackdrops).toHaveLength(1);
+    const confirmPanel = confirmBackdrops[0].findAll(
+      (el) => el.getAttribute('role') === 'dialog'
+    )[0];
+    expect(confirmPanel).toBeDefined();
+    expect(confirmPanel.getAttribute('aria-modal')).toBe('true');
+
+    // Tab wraps between last button (confirmBtn) and first focusable control (closeBtn)
+    const closeBtn = confirmPanel.findAll(
+      (el) => el.getAttribute('aria-label') === 'Close confirmation dialog'
+    )[0];
+    const cancelBtn = confirmPanel.findAll(
+      (el) => el.getAttribute('data-confirm-action') === 'cancel'
+    )[0];
+    const confirmBtn = confirmPanel.findAll(
+      (el) => el.getAttribute('data-confirm-action') === 'confirm'
+    )[0];
+
+    confirmBtn.focus();
+    const tabPrevent = vi.fn();
+    await fakeDoc.dispatchEvent('keydown', { key: 'Tab', preventDefault: tabPrevent });
+    expect(tabPrevent).toHaveBeenCalled();
+    expect(fakeDoc.activeElement).toBe(closeBtn);
+
+    await cancelBtn.dispatchEvent('click');
+    await clearDialogPromise;
+    expect(
+      fakeDoc.body.findAll((el) => el.getAttribute('data-dialog') === 'confirm')
+    ).toHaveLength(0);
+    expect(fakeDoc.activeElement).toBe(clearBtn);
   });
 });

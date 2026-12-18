@@ -10,7 +10,7 @@ import {
  * Security Invariant:
  * - Never persists access tokens, refresh tokens, or trusted role flags in
  *   `localStorage` or `sessionStorage`.
- * - User identity is always verified from `/api/auth/me` via `HttpOnly` cookies.
+ * - User identity is always verified from `/api/auth/session` via `HttpOnly` cookies.
  */
 let currentUser = null;
 const authListeners = new Set();
@@ -46,8 +46,8 @@ export function clearAuthSession() {
 }
 
 /**
- * Hydrates current authenticated session from `GET /api/auth/me`.
- * Returns `null` cleanly if the visitor is a guest (`401`).
+ * Hydrates current authenticated session from `GET /api/auth/session`.
+ * Returns `null` cleanly if the visitor is a guest (`authenticated: false`).
  *
  * @param {object} [options={}]
  * @returns {Promise<object | null>}
@@ -55,12 +55,13 @@ export function clearAuthSession() {
 export async function hydrateAuthSession(options = {}) {
   enforceZeroBrowserTokenStorage();
   try {
-    const res = await apiRequest('/api/auth/me', {
+    const res = await apiRequest('/api/auth/session', {
       method: 'GET',
       retryOnExpiredSession: false,
       fetchImpl: options.fetchImpl
     });
-    currentUser = res.data?.user || null;
+    currentUser =
+      res.data?.authenticated === false ? null : res.data?.user || null;
     if (res.data?.csrfToken) {
       setCsrfToken(res.data.csrfToken);
     }

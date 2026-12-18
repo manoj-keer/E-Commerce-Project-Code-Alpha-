@@ -147,6 +147,15 @@ export function createCatalogController({ catalogService, recordAuditLog }) {
   // Admin Product Endpoints
   // ===========================================================================
 
+  const getAdminProductById = asyncHandler(async (req, res) => {
+    const result = await catalogService.getAdminProductById(req.params.id);
+    res.status(200).json({
+      success: true,
+      message: 'Admin product details retrieved',
+      data: result
+    });
+  });
+
   const createProduct = asyncHandler(async (req, res) => {
     const result = await catalogService.createProduct(req.validatedBody, req.user);
     await safeRecordAudit(req, {
@@ -310,6 +319,7 @@ export function createCatalogController({ catalogService, recordAuditLog }) {
     listProducts,
     searchProducts,
     getProductBySlug,
+    getAdminProductById,
     createProduct,
     updateProduct,
     deactivateProduct,

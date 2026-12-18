@@ -55,3 +55,35 @@ All storefront API calls flow through `/frontend/js/api/http-client.js` (`apiReq
 | `POST` | `/api/addresses` | `{ recipientName, phone, addressLine1, addressLine2?, city, state, postalCode, country, isDefault? }` + `X-CSRF-Token` | Create customer delivery address (first address auto-defaults) |
 | `PATCH` | `/api/addresses/:addressId` | Partial address fields + `X-CSRF-Token` | Update owned address or atomically switch default address |
 | `DELETE` | `/api/addresses/:addressId` | `X-CSRF-Token` | Delete owned address (promotes next remaining address if default) |
+
+### Admin Dashboard & Management (`/frontend/admin/js/admin-api.service.js`)
+
+All admin endpoints require a verified `ADMIN` session cookie (`requireAuth` + `requireRole('ADMIN')`) and attach `X-CSRF-Token` on all state-changing calls:
+
+| Method | Endpoint | Query / Body | Admin Console Consumer |
+|---|---|---|---|
+| `GET` | `/api/admin/dashboard/overview` | `lowStockThreshold` | Dashboard Overview KPI cards |
+| `GET` | `/api/admin/analytics/sales` | `period`, `startDate`, `endDate` | Dashboard Revenue & Order Value SVG trend chart |
+| `GET` | `/api/admin/analytics/orders` | `period`, `startDate`, `endDate` | Dashboard Order Fulfillment breakdown chart |
+| `GET` | `/api/admin/analytics/products` | `period`, `limit` | Dashboard Top Products & Categories tables |
+| `GET` | `/api/admin/audit-logs` | `page`, `limit`, `action`, `targetEntityType` | Dashboard Recent Admin Activity feed, Orders Audit Activity (`ORDER`), and Customer Governance Audit Activity (`CUSTOMER`) |
+| `GET` | `/api/admin/orders` | `page`, `limit`, `search`, `orderStatus`, `paymentStatus`, `startDate`, `endDate` | Order Management table with status, payment, search, and date range filtering |
+| `GET` | `/api/admin/orders/:orderId` | — | Order Inspector (monetary breakdown, items, shipping snapshot, status history, post-update re-fetch) |
+| `PATCH` | `/api/admin/orders/:orderId/status` | `{ orderStatus, paymentStatus?, note? }` + `X-CSRF-Token` | State-machine order status transitions with backend message confirmation |
+| `GET` | `/api/admin/inventory` | `page`, `limit`, `stockStatus`, `categoryId`, `search`, `isActive`, `lowStockThreshold`, `sort` | Inventory Control & Admin Products Catalog listing (includes `primaryImageUrl`, `isFeatured`, `compareAtPrice`, `createdAt`, `updatedAt`) |
+| `GET` | `/api/admin/products/:id` | — | Admin authoritative product detail lookup (works for both active & inactive products) |
+| `POST` | `/api/admin/products` | `{ categoryId, name, sku, slug?, description, price, compareAtPrice?, stockQuantity, isActive?, isFeatured? }` + `X-CSRF-Token` | Create catalog product |
+| `PATCH` | `/api/admin/products/:id` | Editable catalog attributes (`stockQuantity` excluded) + `X-CSRF-Token` | Edit or reactivate catalog product |
+| `DELETE` | `/api/admin/products/:id` | `X-CSRF-Token` | Soft-deactivate catalog product |
+| `POST` | `/api/admin/products/:id/images` | `{ fileBase64, mimeType?, ... }` (`<= 5 MB` under scoped `7mb` parser) OR `{ imageUrl, publicId, ... }` + `X-CSRF-Token` | Upload image to Cloudinary or attach verified URL |
+| `DELETE` | `/api/admin/products/:id/images/:imageId` | `X-CSRF-Token` | Remove attached product image |
+| `POST` | `/api/admin/categories` | `{ name, slug?, description?, isActive? }` + `X-CSRF-Token` | Create product category (Category Manager) |
+| `PATCH` | `/api/admin/categories/:id` | Partial category fields + `X-CSRF-Token` | Update product category |
+| `DELETE` | `/api/admin/categories/:id` | `X-CSRF-Token` | Soft-deactivate product category |
+| `POST` | `/api/admin/products/:id/inventory/adjust` | `{ adjustmentAmount, reason, referenceType }` + `X-CSRF-Token` | Audited stock adjustment |
+| `GET` | `/api/admin/products/:id/inventory/history` | `page`, `limit` | Per-product stock history |
+| `GET` | `/api/admin/inventory/history` | `page`, `limit`, `productId`, `referenceType` | Global stock adjustment log |
+| `GET` | `/api/admin/customers` | `page`, `limit`, `search`, `isActive`, `sort` | Customer Directory table |
+| `GET` | `/api/admin/customers/:id` | — | Safe customer profile & metrics inspector |
+| `PATCH` | `/api/admin/customers/:id/status` | `{ isActive, reason? }` + `X-CSRF-Token` | Suspend / reactivate customer account |
+

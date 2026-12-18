@@ -14,7 +14,11 @@ import {
   syncCartAndWishlistCounts
 } from '../services/cart-wishlist.service.js';
 import { fetchCategories } from '../services/catalog.service.js';
-import { clearChildren, createElement } from '../utils/dom.js';
+import {
+  clearChildren,
+  createElement,
+  trapFocusInContainer
+} from '../utils/dom.js';
 import { validateAuthFormInput } from '../utils/validators.js';
 import { showToast } from './toast.js';
 
@@ -22,6 +26,7 @@ let authModalBackdrop = null;
 let previousFocusedElement = null;
 let unsubscribeHeaderAuth = null;
 let unsubscribeHeaderCounts = null;
+let activeMobileDrawerKeydown = null;
 
 /**
  * Opens an accessible Customer Sign-In / Registration dialog with keyboard `Escape`
@@ -57,7 +62,8 @@ export function openAuthModal(promptNote = '') {
   const noteEl = promptNote
     ? createElement('p', {
         className: 'state-message',
-        text: promptNote
+        text: promptNote,
+        attrs: { id: 'auth-modal-note' }
       })
     : null;
 
@@ -186,6 +192,10 @@ export function openAuthModal(promptNote = '') {
   function onKeyDown(e) {
     if (e.key === 'Escape') {
       closeModal();
+      return;
+    }
+    if (e.key === 'Tab') {
+      trapFocusInContainer(panel, e);
     }
   }
 
@@ -248,7 +258,8 @@ export function openAuthModal(promptNote = '') {
     attrs: {
       role: 'dialog',
       'aria-modal': 'true',
-      'aria-labelledby': 'auth-modal-heading'
+      'aria-labelledby': 'auth-modal-heading',
+      'aria-describedby': noteEl ? 'auth-modal-note' : null
     },
     children: [
       createElement('div', {
@@ -346,6 +357,14 @@ export async function initSharedLayout(options = {}) {
           text: 'In Stock',
           attrs: {
             href: '/pages/products.html?inStock=true'
+          }
+        }),
+        createElement('a', {
+          className: 'nav-link',
+          text: 'My Orders',
+          attrs: {
+            href: '/pages/orders.html',
+            'aria-current': activePage === 'orders' ? 'page' : null
           }
         })
       ]
@@ -589,11 +608,36 @@ export async function initSharedLayout(options = {}) {
                 href: '/pages/wishlist.html',
                 'aria-current': activePage === 'wishlist' ? 'page' : null
               }
+            }),
+            createElement('a', {
+              text: 'My Orders',
+              attrs: {
+                href: '/pages/orders.html',
+                'aria-current': activePage === 'orders' ? 'page' : null
+              }
             })
           ]
         })
       ]
     });
+
+    function closeMobileDrawer(restoreFocus = false) {
+      mobileDrawer.classList.add('hidden');
+      mobileToggleBtn.setAttribute('aria-expanded', 'false');
+      mobileToggleBtn.textContent = '☰';
+      if (activeMobileDrawerKeydown) {
+        document.removeEventListener('keydown', activeMobileDrawerKeydown);
+        activeMobileDrawerKeydown = null;
+      }
+      if (restoreFocus && typeof mobileToggleBtn.focus === 'function') {
+        mobileToggleBtn.focus();
+      }
+    }
+
+    if (activeMobileDrawerKeydown) {
+      document.removeEventListener('keydown', activeMobileDrawerKeydown);
+      activeMobileDrawerKeydown = null;
+    }
 
     mobileToggleBtn.addEventListener('click', () => {
       const isHidden = mobileDrawer.classList.contains('hidden');
@@ -601,10 +645,19 @@ export async function initSharedLayout(options = {}) {
         mobileDrawer.classList.remove('hidden');
         mobileToggleBtn.setAttribute('aria-expanded', 'true');
         mobileToggleBtn.textContent = '×';
+        activeMobileDrawerKeydown = (e) => {
+          if (e.key === 'Escape') {
+            closeMobileDrawer(true);
+            return;
+          }
+          if (e.key === 'Tab') {
+            trapFocusInContainer(mobileDrawer, e);
+          }
+        };
+        document.addEventListener('keydown', activeMobileDrawerKeydown);
+        mobileSearchInput.focus?.();
       } else {
-        mobileDrawer.classList.add('hidden');
-        mobileToggleBtn.setAttribute('aria-expanded', 'false');
-        mobileToggleBtn.textContent = '☰';
+        closeMobileDrawer(false);
       }
     });
 
@@ -768,8 +821,16 @@ export async function initSharedLayout(options = {}) {
                 createElement('li', {
                   children: [
                     createElement('a', {
+                      text: 'My Orders & Receipts',
+                      attrs: { href: '/pages/orders.html' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
                       text: 'Cash on Delivery (COD) Policy',
-                      attrs: { href: '/pages/products.html' }
+                      attrs: { href: '/pages/checkout.html' }
                     })
                   ]
                 }),
@@ -828,8 +889,10 @@ export async function initSharedLayout(options = {}) {
 
   // Hydrate categories into header strip and return them for reuse by the page controller
   let loadedCategories = [];
+  let categoriesLoaded = false;
   try {
     loadedCategories = await fetchCategories();
+    categoriesLoaded = true;
     const stripEl = document.getElementById('header-category-strip');
     if (stripEl && loadedCategories.length > 0) {
       for (const cat of loadedCategories) {
@@ -859,6 +922,7 @@ export async function initSharedLayout(options = {}) {
 
   return {
     categories: loadedCategories,
+    categoriesLoaded,
     authPromise
   };
 }

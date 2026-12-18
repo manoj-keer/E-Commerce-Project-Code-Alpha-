@@ -9,8 +9,9 @@
   "scripts": {
     "dev": "node backend/src/preview-runner.js",
     "start": "node backend/src/server.js",
-    "build": "node --check backend/src/server.js && node --check backend/src/app.js && node --check backend/src/config/migrator.js && node --check backend/src/utils/migrate-cli.js && node --check backend/src/models/order-transaction.model.js && node --check frontend/js/main.js && node --check frontend/js/pages/checkout.page.js && node --check frontend/js/pages/orders.page.js && node --check frontend/js/pages/order-details.page.js && node --check frontend/js/services/address.service.js && node --check frontend/js/services/checkout.service.js && node --check frontend/js/api/http-client.js && node --check frontend/js/utils/validators.js && node --check frontend/js/utils/formatters.js",
-    "lint": "node --check backend/src/server.js && node --check backend/src/app.js && node --check backend/src/config/migrator.js && node --check backend/src/utils/migrate-cli.js && node --check backend/src/models/order-transaction.model.js && node --check frontend/js/main.js && node --check frontend/js/pages/checkout.page.js && node --check frontend/js/pages/orders.page.js && node --check frontend/js/pages/order-details.page.js && node --check frontend/js/services/address.service.js && node --check frontend/js/services/checkout.service.js && node --check frontend/js/api/http-client.js && node --check frontend/js/utils/validators.js && node --check frontend/js/utils/formatters.js",
+    "build": "node --check backend/src/server.js && node --check backend/src/app.js && node --check backend/src/config/migrator.js && node --check backend/src/utils/migrate-cli.js && node --check backend/src/models/order-transaction.model.js && node --check frontend/js/main.js && node --check frontend/admin/js/admin.js && node --check frontend/admin/js/admin-api.service.js && node --check frontend/admin/js/dashboard.js && node --check frontend/admin/js/orders.page.js && node --check frontend/admin/js/products.page.js && node --check frontend/admin/js/customers.page.js && node --check frontend/admin/js/inventory.page.js",
+    "build:frontend": "node scripts/build-vercel-frontend.mjs",
+    "lint": "node --check backend/src/server.js && node --check backend/src/app.js && node --check backend/src/config/migrator.js && node --check backend/src/utils/migrate-cli.js && node --check backend/src/models/order-transaction.model.js && node --check frontend/js/main.js && node --check frontend/admin/js/admin.js && node --check frontend/admin/js/admin-api.service.js && node --check frontend/admin/js/dashboard.js && node --check frontend/admin/js/orders.page.js && node --check frontend/admin/js/products.page.js && node --check frontend/admin/js/customers.page.js && node --check frontend/admin/js/inventory.page.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -20,6 +21,7 @@
     "clean": "rm -rf coverage dist"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/cookie-parser": "^1.4.10",
@@ -50,7 +52,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
-    "esbuild": "^0.28.0",
+    "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",

@@ -73,6 +73,8 @@ export function renderProductDetailView(container, product) {
       id: 'pdp-primary-image',
       src: images[0].url || generateProductPlaceholderDataUrl(product.name),
       alt: images[0].alt,
+      decoding: 'async',
+      fetchpriority: 'high',
       width: 640,
       height: 800
     }
@@ -97,13 +99,16 @@ export function renderProductDetailView(container, product) {
       className: `pdp-thumb-btn ${index === 0 ? 'active' : ''}`,
       attrs: {
         type: 'button',
-        'aria-label': `View product image ${index + 1}`
+        'aria-label': `View product image ${index + 1}`,
+        'aria-pressed': index === 0 ? 'true' : 'false'
       },
       children: [
         createElement('img', {
           attrs: {
             src: imgObj.url,
-            alt: imgObj.alt
+            alt: imgObj.alt,
+            loading: 'lazy',
+            decoding: 'async'
           }
         })
       ]
@@ -114,8 +119,10 @@ export function renderProductDetailView(container, product) {
       mainImgEl.setAttribute('alt', imgObj.alt);
       for (const sibling of thumbStrip.children) {
         sibling.classList.remove('active');
+        sibling.setAttribute('aria-pressed', 'false');
       }
       thumbBtn.classList.add('active');
+      thumbBtn.setAttribute('aria-pressed', 'true');
     });
 
     thumbStrip.appendChild(thumbBtn);
@@ -253,7 +260,8 @@ export function renderProductDetailView(container, product) {
     text: '♡ Save to Wishlist',
     attrs: {
       id: 'pdp-add-to-wishlist-btn',
-      type: 'button'
+      type: 'button',
+      'aria-pressed': 'false'
     }
   });
 
@@ -312,6 +320,7 @@ export function renderProductDetailView(container, product) {
     try {
       await addProductToWishlist({ productId: product.id });
       addToWishlistBtn.textContent = '♥ Saved in Wishlist';
+      addToWishlistBtn.setAttribute('aria-pressed', 'true');
       showToast({
         title: 'Saved to Wishlist',
         message: `${product.name} was saved to your wishlist.`,

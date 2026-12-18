@@ -275,7 +275,7 @@ CREATE TABLE orders (
   CONSTRAINT fk_orders_coupon
     FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE RESTRICT,
   CONSTRAINT uq_orders_order_number UNIQUE (order_number),
-  CONSTRAINT uq_orders_idempotency_key UNIQUE (idempotency_key),
+  CONSTRAINT uq_orders_user_idempotency_key UNIQUE (user_id, idempotency_key),
   CONSTRAINT chk_orders_order_number_non_empty CHECK (char_length(btrim(order_number)) > 0),
   CONSTRAINT chk_orders_address_snapshot_object CHECK (
     jsonb_typeof(shipping_address_snapshot) = 'object'
@@ -461,11 +461,13 @@ CREATE TABLE auth_sessions (
   )
 );
 
--- 13. INVENTORY HISTORY (Migration 003)
+-- 13. INVENTORY HISTORY (Migrations 003 & 007)
 CREATE TABLE inventory_history (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id UUID NOT NULL,
   admin_user_id UUID NOT NULL,
+  order_id UUID,
+  actor_role VARCHAR(20),
   previous_quantity INTEGER NOT NULL,
   adjustment_amount INTEGER NOT NULL,
   new_quantity INTEGER NOT NULL,
@@ -477,6 +479,10 @@ CREATE TABLE inventory_history (
     FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE RESTRICT,
   CONSTRAINT fk_inventory_history_admin_user
     FOREIGN KEY (admin_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+  CONSTRAINT fk_inventory_history_order
+    FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE RESTRICT,
+  CONSTRAINT chk_inventory_history_actor_role
+    CHECK (actor_role IS NULL OR actor_role IN ('CUSTOMER', 'ADMIN', 'SYSTEM')),
   CONSTRAINT chk_inventory_history_prev_non_negative CHECK (previous_quantity >= 0),
   CONSTRAINT chk_inventory_history_adjustment_non_zero CHECK (adjustment_amount <> 0),
   CONSTRAINT chk_inventory_history_new_non_negative CHECK (new_quantity >= 0),
@@ -493,7 +499,8 @@ CREATE TABLE inventory_history (
       'DAMAGE_WRITE_OFF',
       'INVENTORY_COUNT_CORRECTION',
       'RETURN_RESTOCK',
-      'MANUAL_ADJUSTMENT'
+      'MANUAL_ADJUSTMENT',
+      'ORDER_DEDUCTION'
     )
   )
 );
@@ -551,6 +558,8 @@ CREATE INDEX idx_auth_sessions_family_id ON auth_sessions (token_family_id);
 CREATE INDEX idx_inventory_history_product_created_at ON inventory_history (product_id, created_at DESC);
 CREATE INDEX idx_inventory_history_admin_created_at ON inventory_history (admin_user_id, created_at DESC);
 CREATE INDEX idx_inventory_history_created_at ON inventory_history (created_at DESC, id DESC);
+CREATE INDEX idx_inventory_history_order_id ON inventory_history (order_id) WHERE order_id IS NOT NULL;
+CREATE UNIQUE INDEX idx_inventory_history_order_product_ref_unique ON inventory_history (order_id, product_id, reference_type) WHERE order_id IS NOT NULL;
 CREATE INDEX idx_cart_items_user_created_at ON cart_items (user_id, created_at ASC);
 CREATE INDEX idx_order_status_history_order_created_at ON order_status_history (order_id, created_at ASC);
 CREATE INDEX idx_admin_audit_logs_created_at ON admin_audit_logs (created_at DESC, id DESC);

@@ -171,13 +171,113 @@ export const envSchema = z.object({
   CLOUDINARY_API_SECRET: z.preprocess(
     (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
     z.string().min(1).optional()
+  ),
+
+  COOKIE_SAME_SITE: z.preprocess(
+    (val) =>
+      typeof val === 'string' && val.trim().length > 0
+        ? val.trim().toLowerCase()
+        : undefined,
+    z.enum(['lax', 'strict', 'none']).optional()
+  ),
+
+  MIGRATIONS_DIR: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
+    z.string().min(1).optional()
+  )
+}).superRefine((env, ctx) => {
+  const cloudinaryFlags = [
+    Boolean(env.CLOUDINARY_CLOUD_NAME),
+    Boolean(env.CLOUDINARY_API_KEY),
+    Boolean(env.CLOUDINARY_API_SECRET)
+  ];
+  const configuredCount = cloudinaryFlags.filter(Boolean).length;
+  if (configuredCount > 0 && configuredCount < 3) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['CLOUDINARY_CLOUD_NAME'],
+      message:
+        'Incomplete Cloudinary configuration: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET must all be set together or all omitted'
+    });
+  }
+
+  if (env.NODE_ENV === 'production') {
+    const secrets = [
+      ['JWT_ACCESS_SECRET', env.JWT_ACCESS_SECRET],
+      ['JWT_REFRESH_SECRET', env.JWT_REFRESH_SECRET],
+      ['COOKIE_SECRET', env.COOKIE_SECRET]
+    ];
+
+    for (const [key, val] of secrets) {
+      if (val.toLowerCase().startsWith('replace_with_')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `${key} cannot use a template placeholder value in production`
+        });
+      }
+    }
+
+    if (
+      env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET ||
+      env.JWT_ACCESS_SECRET === env.COOKIE_SECRET ||
+      env.JWT_REFRESH_SECRET === env.COOKIE_SECRET
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['JWT_ACCESS_SECRET'],
+        message:
+          'JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, and COOKIE_SECRET must be distinct cryptographic secrets in production'
+      });
+    }
+  }
+});
+
+/**
+ * Narrow environment schema for database migration CLI commands (`migrate:up`, `migrate:status`, `migrate:rollback`).
+ * Requires PostgreSQL connectivity settings only—never requires web server secrets like
+ * `FRONTEND_URL`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, or `COOKIE_SECRET`.
+ */
+export const migrationEnvSchema = z.object({
+  NODE_ENV: z.preprocess(
+    (val) => (val === undefined || val === '' ? 'development' : val),
+    z.enum(['development', 'test', 'production'])
+  ),
+
+  DATABASE_URL: requiredString('DATABASE_URL').refine(
+    isValidPostgresUrl,
+    'DATABASE_URL must be a valid postgres:// or postgresql:// URI'
+  ),
+
+  DB_POOL_MAX: z.preprocess(
+    (val) => (val === undefined || val === '' ? 10 : Number(val)),
+    z
+      .number()
+      .int()
+      .min(1, 'DB_POOL_MAX must be at least 1')
+      .max(100, 'DB_POOL_MAX cannot exceed 100')
+  ),
+
+  DB_IDLE_TIMEOUT_MS: z.preprocess(
+    (val) => (val === undefined || val === '' ? 30000 : Number(val)),
+    z.number().int().min(1000, 'DB_IDLE_TIMEOUT_MS must be at least 1000ms')
+  ),
+
+  DB_CONNECTION_TIMEOUT_MS: z.preprocess(
+    (val) => (val === undefined || val === '' ? 5000 : Number(val)),
+    z.number().int().min(1000, 'DB_CONNECTION_TIMEOUT_MS must be at least 1000ms')
+  ),
+
+  MIGRATIONS_DIR: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
+    z.string().min(1).optional()
   )
 });
 
 let cachedEnv = null;
 
 /**
- * Validates an environment object against the strict Zod schema.
+ * Validates an environment object against the strict web server Zod schema.
  * Fails fast with a sanitized error message that never prints secret values.
  *
  * @param {Record<string, string | undefined>} [rawEnv=process.env]
@@ -191,6 +291,28 @@ export function validateEnv(rawEnv = process.env) {
       .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)
       .join('; ');
     const error = new Error(`Environment configuration validation failed: ${issues}`);
+    error.name = 'EnvValidationError';
+    throw error;
+  }
+
+  return Object.freeze(result.data);
+}
+
+/**
+ * Validates database-only environment settings required for executing SQL migrations.
+ * Does not require HTTP server secrets (`FRONTEND_URL`, `JWT_*`, `COOKIE_SECRET`).
+ *
+ * @param {Record<string, string | undefined>} [rawEnv=process.env]
+ * @returns {z.infer<typeof migrationEnvSchema>}
+ */
+export function validateMigrationEnv(rawEnv = process.env) {
+  const result = migrationEnvSchema.safeParse(rawEnv);
+
+  if (!result.success) {
+    const issues = result.error.issues
+      .map((issue) => `${issue.path.join('.') || 'env'}: ${issue.message}`)
+      .join('; ');
+    const error = new Error(`Migration environment validation failed: ${issues}`);
     error.name = 'EnvValidationError';
     throw error;
   }

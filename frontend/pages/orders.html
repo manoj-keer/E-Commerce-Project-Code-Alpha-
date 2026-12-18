@@ -5,9 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Review your order history, track order and payment statuses, and manage eligible Cash on Delivery cancellations on the CodeAlpha E-Commerce Platform."
+      content="View your past and active orders, track delivery and payment status, and inspect receipts on the CodeAlpha E-Commerce Platform."
     />
-    <title>Order History — CodeAlpha E-Commerce Platform</title>
+    <title>My Orders — CodeAlpha E-Commerce Platform</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
     <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body data-page="orders">
@@ -15,8 +21,8 @@
 
     <div class="utility-bar" role="region" aria-label="Store announcements">
       <div class="container utility-bar-inner">
-        <span>CodeAlpha E-Commerce Platform · Customer Order History</span>
-        <span>Live Order Status · Secure Account-Scoped Records</span>
+        <span>CodeAlpha E-Commerce Platform · Customer Orders</span>
+        <span>Order History · Live Fulfillment Status · Safe Cancellation</span>
       </div>
     </div>
 
@@ -26,95 +32,73 @@
       <nav class="breadcrumb-nav" aria-label="Breadcrumb">
         <a href="/">Home</a>
         <span class="breadcrumb-sep" aria-hidden="true">/</span>
-        <span aria-current="page">Order History</span>
+        <span aria-current="page">My Orders</span>
       </nav>
 
       <div class="page-header-bar">
         <div>
-          <span class="section-eyebrow">Your Account</span>
+          <span class="section-eyebrow">Customer Account</span>
           <h1 id="orders-page-heading" class="section-title">Order History</h1>
           <p id="orders-page-subtitle" class="section-desc" aria-live="polite">
-            Loading your order history...
+            Loading your recent orders...
           </p>
         </div>
 
         <div class="page-header-actions">
-          <a href="/pages/products.html" class="btn-secondary btn-sm">
-            Continue Shopping
-          </a>
           <a href="/pages/cart.html" class="btn-secondary btn-sm">
             View Cart
+          </a>
+          <a href="/pages/products.html" class="btn-primary btn-sm">
+            Browse Catalog
           </a>
         </div>
       </div>
 
+      <form
+        id="orders-filter-form"
+        class="orders-filter-bar hidden"
+        aria-label="Filter customer orders"
+      >
+        <div class="form-field orders-filter-field">
+          <label for="orders-filter-status" class="form-label">Order Status</label>
+          <select id="orders-filter-status" class="form-select" name="orderStatus">
+            <option value="">All Order Statuses</option>
+            <option value="PENDING">Pending</option>
+            <option value="CONFIRMED">Confirmed</option>
+            <option value="PROCESSING">Processing</option>
+            <option value="SHIPPED">Shipped</option>
+            <option value="DELIVERED">Delivered</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        </div>
+
+        <div class="form-field orders-filter-field">
+          <label for="orders-filter-payment" class="form-label">Payment Status</label>
+          <select id="orders-filter-payment" class="form-select" name="paymentStatus">
+            <option value="">All Payment Statuses</option>
+            <option value="PENDING">Pending (COD)</option>
+            <option value="PAID">Paid</option>
+            <option value="FAILED">Failed</option>
+            <option value="REFUNDED">Refunded</option>
+          </select>
+        </div>
+
+        <div class="page-header-actions">
+          <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+          <button type="button" id="orders-filter-reset-btn" class="btn-ghost btn-sm">
+            Reset
+          </button>
+        </div>
+      </form>
+
       <div id="orders-state-mount" class="hidden" aria-live="polite"></div>
 
-      <div id="orders-workspace" class="orders-workspace">
-        <section
-          class="orders-filter-bar"
-          aria-labelledby="orders-filter-heading"
-        >
-          <h2 id="orders-filter-heading" class="orders-filter-title">
-            Filter Orders
-          </h2>
-          <div class="orders-filter-controls">
-            <label class="orders-filter-field" for="orders-filter-status">
-              <span class="form-label">Order Status</span>
-              <select
-                id="orders-filter-status"
-                class="form-select"
-                aria-label="Filter by order status"
-              >
-                <option value="">All Statuses</option>
-                <option value="PENDING">Pending</option>
-                <option value="CONFIRMED">Confirmed</option>
-                <option value="PROCESSING">Processing</option>
-                <option value="SHIPPED">Shipped</option>
-                <option value="DELIVERED">Delivered</option>
-                <option value="CANCELLED">Cancelled</option>
-              </select>
-            </label>
+      <section aria-labelledby="orders-list-heading">
+        <h2 id="orders-list-heading" class="sr-only">Customer Orders List</h2>
+        <div id="orders-list-mount" class="orders-list" aria-live="polite"></div>
+      </section>
 
-            <label class="orders-filter-field" for="orders-filter-payment">
-              <span class="form-label">Payment Status</span>
-              <select
-                id="orders-filter-payment"
-                class="form-select"
-                aria-label="Filter by payment status"
-              >
-                <option value="">All Payments</option>
-                <option value="PENDING">Payment Pending</option>
-                <option value="PAID">Paid</option>
-                <option value="FAILED">Failed</option>
-                <option value="REFUNDED">Refunded</option>
-              </select>
-            </label>
-
-            <button
-              type="button"
-              id="orders-filter-reset"
-              class="btn-secondary btn-sm"
-              disabled
-            >
-              Clear Filters
-            </button>
-          </div>
-        </section>
-
-        <section aria-labelledby="orders-list-heading">
-          <h2 id="orders-list-heading" class="sr-only">Your Orders</h2>
-          <div
-            id="orders-list-container"
-            class="orders-list"
-            aria-live="polite"
-          ></div>
-          <div
-            id="orders-pagination-container"
-            class="orders-pagination-container"
-          ></div>
-        </section>
-      </div>
+      <div id="orders-pagination-mount"></div>
     </main>
 
     <footer id="site-footer" class="site-footer"></footer>

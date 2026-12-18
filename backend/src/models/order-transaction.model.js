@@ -137,6 +137,7 @@ export async function executeOrderCreationTransaction(pool, payload) {
         skuSnapshot: product.sku,
         unitPrice: fromIntegerCents(unitPriceCents),
         quantity: requestedItem.quantity,
+        previousStock: Number(product.stock_quantity),
         lineTotal: fromIntegerCents(lineTotalCents)
       });
     }
@@ -272,7 +273,10 @@ export async function executeOrderCreationTransaction(pool, payload) {
         `UPDATE products
          SET stock_quantity = stock_quantity - $1
          WHERE id = $2 AND stock_quantity >= $1
-         RETURNING stock_quantity`,
+         RETURNING
+           (stock_quantity + $1) AS previous_quantity,
+           stock_quantity AS new_quantity,
+           stock_quantity`,
         [line.quantity, line.productId]
       );
 
@@ -281,6 +285,40 @@ export async function executeOrderCreationTransaction(pool, payload) {
           code: 'INVENTORY_CONFLICT'
         });
       }
+
+      const stockRow = stockUpdateRes.rows[0] || {};
+      const newQuantity = Number(
+        stockRow.new_quantity ??
+          stockRow.stock_quantity ??
+          line.previousStock - line.quantity
+      );
+      const previousQuantity = Number(
+        stockRow.previous_quantity ?? newQuantity + line.quantity
+      );
+
+      await client.query(
+        `INSERT INTO inventory_history (
+           product_id,
+           admin_user_id,
+           order_id,
+           actor_role,
+           previous_quantity,
+           adjustment_amount,
+           new_quantity,
+           reason,
+           reference_type
+         )
+         VALUES ($1, $2, $3, 'CUSTOMER', $4, $5, $6, $7, 'ORDER_DEDUCTION')`,
+        [
+          line.productId,
+          userId,
+          createdOrder.id,
+          previousQuantity,
+          -line.quantity,
+          newQuantity,
+          `Order placed (${orderNumber})`
+        ]
+      );
     }
 
     // 10. Clear ordered items from customer cart

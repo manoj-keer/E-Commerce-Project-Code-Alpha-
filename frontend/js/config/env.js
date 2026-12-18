@@ -1,12 +1,15 @@
+import { RUNTIME_CONFIG } from './runtime-config.js';
+
 /**
  * Frontend Environment & Brand Identity Configuration.
  *
  * Deployment Note:
  * - When served from the same Express origin in development or monolithic preview,
  *   `apiBaseUrl` defaults to `""` (relative `/api/*` requests).
- * - When hosted on Vercel talking to a Render backend origin, `window.__CODEALPHA_CONFIG__`
- *   or `<meta name="codealpha-api-base-url" content="https://...">` can override `apiBaseUrl`
- *   without hardcoding origins across individual modules.
+ * - When hosted on Vercel talking to a Render backend origin, `window.__CODEALPHA_CONFIG__`,
+ *   `<meta name="codealpha-api-base-url" content="https://...">`, or the Vercel build
+ *   output `runtime-config.js` (`API_BASE_URL`) sets the deployed backend origin without
+ *   hardcoding preview URLs in source control.
  */
 
 function resolveApiBaseUrl() {
@@ -18,6 +21,9 @@ function resolveApiBaseUrl() {
     if (metaTag && metaTag.getAttribute('content')) {
       return String(metaTag.getAttribute('content')).trim().replace(/\/+$/, '');
     }
+  }
+  if (RUNTIME_CONFIG?.apiBaseUrl) {
+    return String(RUNTIME_CONFIG.apiBaseUrl).trim().replace(/\/+$/, '');
   }
   return '';
 }

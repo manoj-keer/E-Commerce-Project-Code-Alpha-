@@ -6,6 +6,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  text-align: center;
   gap: var(--space-2);
   min-height: 42px;
   padding: 0.6rem 1.25rem;
@@ -13,7 +14,7 @@
   font-size: 0.85rem;
   font-weight: 600;
   border-radius: var(--radius-md);
-  white-space: nowrap;
+  white-space: normal;
   transition:
     background-color var(--transition-fast),
     border-color var(--transition-fast),
@@ -161,7 +162,7 @@
 .badge-featured {
   background-color: var(--accent-warm-subtle);
   color: var(--accent-warm);
-  border: 1px solid rgba(133, 99, 56, 0.25);
+  border: 1px solid rgba(115, 83, 45, 0.28);
 }
 
 .badge-sale {
@@ -170,7 +171,8 @@
 }
 
 /* Product Card Component (Strict 4-Data-Point Cap + Clean Gallery Aspect Ratio) */
-.product-grid {
+.product-grid,
+.products-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-6);
@@ -195,12 +197,21 @@
   transform: translateY(-2px);
 }
 
-.product-card-media {
+.product-card-media-wrap {
   position: relative;
   aspect-ratio: 4 / 5;
   background-color: var(--bg-subtle);
   overflow: hidden;
+}
+
+.product-card-media {
+  position: relative;
   display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 4 / 5;
+  background-color: var(--bg-subtle);
+  overflow: hidden;
 }
 
 .product-card-img {
@@ -228,11 +239,13 @@
   position: absolute;
   top: var(--space-3);
   right: var(--space-3);
-  z-index: 2;
-  width: 36px;
-  height: 36px;
+  z-index: 3;
+  min-width: 40px;
+  min-height: 40px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-md);
-  background-color: rgba(255, 255, 255, 0.92);
+  background-color: rgba(255, 255, 255, 0.94);
   border: 1px solid var(--border-hairline);
   display: inline-flex;
   align-items: center;
@@ -241,7 +254,8 @@
   transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.product-card-wishlist-btn:hover:not(:disabled) {
+.product-card-wishlist-btn:hover:not(:disabled),
+.product-card-wishlist-btn[aria-pressed='true'] {
   color: var(--text-primary);
   background-color: var(--bg-surface);
 }
@@ -498,9 +512,21 @@
 }
 
 .toast-close {
-  font-size: 0.85rem;
+  font-size: 0.9rem;
+  min-width: 32px;
+  min-height: 32px;
   color: var(--text-muted);
-  padding: 0.15rem 0.35rem;
+  padding: 0.25rem 0.45rem;
+  border-radius: var(--radius-sm);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-close:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-subtle);
 }
 
 /* Accessible Auth Modal Dialog */
@@ -522,6 +548,8 @@
   box-shadow: var(--shadow-lg);
   width: 100%;
   max-width: 440px;
+  max-height: 90vh;
+  overflow-y: auto;
   padding: var(--space-6);
 }
 

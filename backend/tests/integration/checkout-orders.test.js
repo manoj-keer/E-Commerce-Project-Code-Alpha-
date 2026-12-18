@@ -210,6 +210,7 @@ function createStatefulCheckoutOrderTestEnv() {
   const orders = new Map();
   const orderItems = new Map();
   const orderStatusHistory = [];
+  const inventoryHistory = [];
 
   // Optional fault injection flag to simulate mid-transaction database error
   let failOnOrderItemsInsert = false;
@@ -239,6 +240,7 @@ function createStatefulCheckoutOrderTestEnv() {
       [...orderItems.entries()].map(([k, v]) => [k, { ...v }])
     );
     const historyLengthBackup = orderStatusHistory.length;
+    const inventoryHistoryLengthBackup = inventoryHistory.length;
 
     try {
       return await fn();
@@ -253,6 +255,7 @@ function createStatefulCheckoutOrderTestEnv() {
       orderItems.clear();
       for (const [k, v] of orderItemsBackup) orderItems.set(k, v);
       orderStatusHistory.length = historyLengthBackup;
+      inventoryHistory.length = inventoryHistoryLengthBackup;
       throw err;
     } finally {
       release();
@@ -459,13 +462,12 @@ function createStatefulCheckoutOrderTestEnv() {
       return withSerializedTx(async () => {
         if (idempotencyKey) {
           const existing = [...orders.values()].find(
-            (o) => o.idempotency_key === idempotencyKey
+            (o) => o.user_id === userId && o.idempotency_key === idempotencyKey
           );
           if (existing) {
             if (
-              existing.user_id !== userId ||
-              (existing.idempotency_payload_hash &&
-                existing.idempotency_payload_hash !== payloadHash)
+              existing.idempotency_payload_hash &&
+              existing.idempotency_payload_hash !== payloadHash
             ) {
               throw new AppError(
                 'Idempotency key has already been used for a different checkout request payload',
@@ -622,7 +624,21 @@ function createStatefulCheckoutOrderTestEnv() {
               code: 'INSUFFICIENT_STOCK'
             });
           }
+          const prevStock = prod.stock_quantity;
           prod.stock_quantity -= line.quantity;
+          inventoryHistory.push({
+            id: crypto.randomUUID(),
+            product_id: line.productId,
+            admin_user_id: userId,
+            order_id: orderId,
+            actor_role: 'CUSTOMER',
+            previous_quantity: prevStock,
+            adjustment_amount: -line.quantity,
+            new_quantity: prod.stock_quantity,
+            reason: `Order placed (${orderRow.order_number})`,
+            reference_type: 'ORDER_DEDUCTION',
+            created_at: now
+          });
         }
 
         orderStatusHistory.push({
@@ -734,21 +750,35 @@ function createStatefulCheckoutOrderTestEnv() {
           );
         }
 
+        const prevStatus = orderRow.order_status;
+        const prevPaymentStatus = orderRow.payment_status;
+        const nextPaymentStatus =
+          prevPaymentStatus === 'PAID' ? 'REFUNDED' : 'FAILED';
+        const now = new Date().toISOString();
+
         const lines = [...orderItems.values()].filter(
           (oi) => oi.order_id === orderId
         );
         for (const line of lines) {
           const prod = products.get(line.product_id);
           if (prod) {
+            const prevStock = prod.stock_quantity;
             prod.stock_quantity += line.quantity;
+            inventoryHistory.push({
+              id: crypto.randomUUID(),
+              product_id: line.product_id,
+              admin_user_id: userId,
+              order_id: orderId,
+              actor_role: 'CUSTOMER',
+              previous_quantity: prevStock,
+              adjustment_amount: line.quantity,
+              new_quantity: prod.stock_quantity,
+              reason: `Customer cancelled order (${orderRow.order_number})`,
+              reference_type: 'RETURN_RESTOCK',
+              created_at: now
+            });
           }
         }
-
-        const prevStatus = orderRow.order_status;
-        const prevPaymentStatus = orderRow.payment_status;
-        const nextPaymentStatus =
-          prevPaymentStatus === 'PAID' ? 'REFUNDED' : 'FAILED';
-        const now = new Date().toISOString();
 
         orderRow.order_status = 'CANCELLED';
         orderRow.payment_status = nextPaymentStatus;
@@ -815,7 +845,21 @@ function createStatefulCheckoutOrderTestEnv() {
           for (const line of lines) {
             const prod = products.get(line.product_id);
             if (prod) {
+              const prevStock = prod.stock_quantity;
               prod.stock_quantity += line.quantity;
+              inventoryHistory.push({
+                id: crypto.randomUUID(),
+                product_id: line.product_id,
+                admin_user_id: adminUserId,
+                order_id: orderId,
+                actor_role: 'ADMIN',
+                previous_quantity: prevStock,
+                adjustment_amount: line.quantity,
+                new_quantity: prod.stock_quantity,
+                reason: `Admin cancelled order (${orderRow.order_number})`,
+                reference_type: 'RETURN_RESTOCK',
+                created_at: now
+              });
             }
           }
           orderRow.cancelled_at = now;
@@ -850,6 +894,7 @@ function createStatefulCheckoutOrderTestEnv() {
     cartItems,
     orders,
     orderItems,
+    inventoryHistory,
     addCartItemHelper,
     setFailOnOrderItemsInsert(val) {
       failOnOrderItemsInsert = val;
@@ -1269,6 +1314,24 @@ describe('Prompt 07 — Checkout, Order Processing & Order Management (28 Scenar
     });
     expect(mismatchRes.status).toBe(409);
     expect(mismatchRes.body.message).toMatch(/different checkout request payload/i);
+
+    // A different user (Bob) CAN independently use the exact same idempotencyKey
+    testEnv.addCartItemHelper(BOB_USER.id, PROD_KEYBOARD_ID, 1);
+    const bobRes = await withBobMutation(
+      request(app).post('/api/checkout')
+    ).send({
+      addressId: BOB_ADDR_ID,
+      paymentMethod: 'COD',
+      idempotencyKey: idemKey
+    });
+    expect(bobRes.status).toBe(201);
+    expect(bobRes.body.data.idempotentReplay).toBe(false);
+    expect(bobRes.body.data.order.id).not.toBe(firstRes.body.data.order.id);
+    expect(testEnv.inventoryHistory).toHaveLength(2);
+    expect(testEnv.inventoryHistory.map((h) => h.reference_type)).toEqual([
+      'ORDER_DEDUCTION',
+      'ORDER_DEDUCTION'
+    ]);
   });
 
   // ---------------------------------------------------------------------------
@@ -1615,7 +1678,7 @@ describe('Prompt 07 — Checkout, Order Processing & Order Management (28 Scenar
         if (sql.includes('FROM users') && sql.includes('FOR UPDATE')) {
           return { rows: [{ id: ALICE_USER.id, is_active: true }] };
         }
-        if (sql.includes('WHERE idempotency_key = $1')) {
+        if (sql.includes('WHERE user_id = $1 AND idempotency_key = $2')) {
           return { rows: [] };
         }
         if (sql.includes('FROM addresses')) {
@@ -1724,6 +1787,13 @@ describe('Prompt 07 — Checkout, Order Processing & Order Management (28 Scenar
     expect(result.order.totalAmount).toBe('500.00');
     expect(
       executedSql.some((q) => q.sql.includes('ORDER BY p.id ASC'))
+    ).toBe(true);
+    expect(
+      executedSql.some(
+        (q) =>
+          q.sql.includes('INSERT INTO inventory_history') &&
+          q.sql.includes('ORDER_DEDUCTION')
+      )
     ).toBe(true);
     expect(executedSql.some((q) => q.sql === 'COMMIT')).toBe(true);
   });

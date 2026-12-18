@@ -23,10 +23,9 @@ export async function loadHomepageCategories(container, preloadedCategories) {
   renderCategorySkeletons(container, 4);
 
   try {
-    const categories =
-      Array.isArray(preloadedCategories) && preloadedCategories.length > 0
-        ? preloadedCategories
-        : await fetchCategories();
+    const categories = Array.isArray(preloadedCategories)
+      ? preloadedCategories
+      : await fetchCategories();
 
     const metricEl = document.getElementById('hero-metric-categories');
     if (metricEl) {
@@ -189,7 +188,10 @@ export async function initHomePage() {
   const layoutResult = await initSharedLayout({ activePage: 'home' });
 
   await Promise.all([
-    loadHomepageCategories(categoriesGrid, layoutResult?.categories),
+    loadHomepageCategories(
+      categoriesGrid,
+      layoutResult?.categoriesLoaded ? layoutResult.categories : undefined
+    ),
     loadFeaturedProducts(featuredProductsGrid),
     loadNewArrivals(newArrivalsGrid)
   ]);

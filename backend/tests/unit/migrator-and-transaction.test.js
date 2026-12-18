@@ -1,14 +1,24 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   computeMigrationChecksum,
   getMigrationStatus,
   loadMigrationFiles,
+  resolveMigrationsDir,
   rollbackLatestMigration,
   runMigrationsUp,
   verifyMigrationChecksums
 } from '../../src/config/migrator.js';
+import { runMigrationCli } from '../../src/utils/migrate-cli.js';
 import { fromIntegerCents, toIntegerCents } from '../../src/models/base.model.js';
 import { executeOrderCreationTransaction } from '../../src/models/order-transaction.model.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '../../..');
 
 describe('SQL Migration System & Tracking Engine (migrator.js)', () => {
   it('discovers ordered migration files from database/migrations with SHA-256 checksums', () => {
@@ -63,7 +73,7 @@ describe('SQL Migration System & Tracking Engine (migrator.js)', () => {
     const result = await runMigrationsUp(mockPool);
 
     expect(result.appliedCount).toBe(diskMigrations.length);
-    expect(result.currentVersion).toBe('006_admin_audit_and_analytics');
+    expect(result.currentVersion).toBe('007_idempotency_and_inventory_ledger');
     expect(executedQueries.some((q) => q.sql.includes('pg_advisory_lock'))).toBe(true);
     expect(executedQueries.some((q) => q.sql === 'BEGIN')).toBe(true);
     expect(
@@ -105,7 +115,7 @@ describe('SQL Migration System & Tracking Engine (migrator.js)', () => {
 
     const upResult = await runMigrationsUp(mockPool);
     expect(upResult.appliedCount).toBe(0);
-    expect(upResult.currentVersion).toBe('006_admin_audit_and_analytics');
+    expect(upResult.currentVersion).toBe('007_idempotency_and_inventory_ledger');
   });
 
   it('blocks production rollback by default and allows rollback in non-production environments', async () => {
@@ -277,6 +287,13 @@ describe('Transactional Order Creation Foundation (order-transaction.model.js)',
     expect(result.items[0].sku_snapshot).toBe('WATCH-CHRONO-01');
     expect(result.items[0].unit_price).toBe('250.00');
     expect(result.items[0].line_total).toBe('500.00');
+    expect(
+      queries.some(
+        (q) =>
+          q.sql.includes('INSERT INTO inventory_history') &&
+          q.sql.includes('ORDER_DEDUCTION')
+      )
+    ).toBe(true);
     expect(queries.some((q) => q.sql === 'COMMIT')).toBe(true);
   });
 
@@ -339,5 +356,62 @@ describe('Transactional Order Creation Foundation (order-transaction.model.js)',
     expect(queries).toContain('ROLLBACK');
     expect(queries).not.toContain('COMMIT');
     expect(mockClient.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('resolves database/migrations accurately from repo root, backend directory, Render module path, and MIGRATIONS_DIR while rejecting missing or empty dirs', () => {
+    const expectedDir = path.join(REPO_ROOT, 'database', 'migrations');
+
+    expect(
+      resolveMigrationsDir({
+        cwd: REPO_ROOT,
+        moduleDir: path.join(REPO_ROOT, 'backend', 'src', 'config'),
+        envMigrationsDir: ''
+      })
+    ).toBe(expectedDir);
+
+    expect(
+      resolveMigrationsDir({
+        cwd: path.join(REPO_ROOT, 'backend'),
+        moduleDir: path.join(REPO_ROOT, 'backend', 'src', 'config'),
+        envMigrationsDir: ''
+      })
+    ).toBe(expectedDir);
+
+    expect(
+      resolveMigrationsDir({
+        cwd: os.tmpdir(),
+        moduleDir: path.join(REPO_ROOT, 'backend', 'src', 'config'),
+        envMigrationsDir: ''
+      })
+    ).toBe(expectedDir);
+
+    const missingDir = path.join(os.tmpdir(), 'nonexistent-migrations-dir-xyz');
+    expect(() => loadMigrationFiles(missingDir)).toThrow(/does not exist/i);
+
+    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'empty-migrations-'));
+    try {
+      expect(() => loadMigrationFiles(emptyDir)).toThrow(
+        /No SQL migration files \(\*\.up\.sql\) were discovered/i
+      );
+    } finally {
+      fs.rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
+
+  it('migrate CLI fails clearly without DATABASE_URL and respects missing database URL safely without requiring web secrets', async () => {
+    const previousExitCode = process.exitCode;
+    try {
+      const missingDbRes = await runMigrationCli(
+        ['node', 'migrate-cli.js', 'status'],
+        { NODE_ENV: 'production' }
+      );
+      expect(missingDbRes.ok).toBe(false);
+      expect(missingDbRes.exitCode).toBe(1);
+      expect(missingDbRes.reason).toBe('ENV_INVALID');
+      expect(missingDbRes.error).toMatch(/DATABASE_URL/i);
+      expect(missingDbRes.error).not.toMatch(/FRONTEND_URL|JWT_ACCESS_SECRET|COOKIE_SECRET/i);
+    } finally {
+      process.exitCode = previousExitCode;
+    }
   });
 });

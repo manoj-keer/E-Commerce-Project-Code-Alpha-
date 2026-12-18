@@ -1,11 +1,24 @@
 /* Homepage Editorial Hero Section */
-.home-hero {
+.hero-section {
+  border-bottom: 1px solid var(--border-hairline);
+  background-color: var(--bg-canvas);
+}
+
+.home-hero,
+.hero-grid {
   display: grid;
   grid-template-columns: 1.35fr 1fr;
   gap: var(--space-10);
   align-items: center;
-  padding: var(--space-12) 0;
+  padding: var(--space-12) var(--space-8);
+}
+
+.home-hero {
   border-bottom: 1px solid var(--border-hairline);
+}
+
+.hero-content {
+  min-width: 0;
 }
 
 .hero-eyebrow {
@@ -29,14 +42,16 @@
   text-wrap: balance;
 }
 
-.hero-subtitle {
+.hero-subtitle,
+.hero-lead {
   font-size: 1rem;
   color: var(--text-secondary);
   max-width: 60ch;
   margin-bottom: var(--space-6);
 }
 
-.hero-cta-group {
+.hero-cta-group,
+.hero-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -68,27 +83,31 @@
   font-weight: 700;
 }
 
-.hero-stat-grid {
+.hero-stat-grid,
+.hero-showcase-metrics {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
-.hero-stat-box {
+.hero-stat-box,
+.hero-metric-item {
   background-color: var(--bg-canvas);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-md);
   padding: var(--space-4);
 }
 
-.hero-stat-label {
+.hero-stat-label,
+.hero-metric-label {
   font-size: 0.74rem;
   color: var(--text-muted);
   display: block;
   margin-bottom: 0.2rem;
 }
 
-.hero-stat-value {
+.hero-stat-value,
+.hero-metric-val {
   font-family: var(--font-mono);
   font-size: 1.15rem;
   font-weight: 700;
@@ -140,9 +159,19 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: var(--space-2);
+}
+
+.category-card-cta {
+  display: inline-flex;
+  align-items: center;
   padding-top: var(--space-3);
   border-top: 1px solid var(--bg-subtle);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-primary);
 }
@@ -150,7 +179,7 @@
 /* Trust & Benefits Strip */
 .trust-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-5);
 }
 
@@ -164,13 +193,23 @@
   gap: var(--space-2);
 }
 
-.trust-card-title {
+.trust-icon {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--accent-warm);
+}
+
+.trust-card-title,
+.trust-title {
   font-size: 0.95rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
-.trust-card-desc {
+.trust-card-desc,
+.trust-desc {
   font-size: 0.82rem;
   color: var(--text-secondary);
 }
@@ -186,4 +225,17 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-6);
+}
+
+.newsletter-status-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.45rem 0.85rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
 }

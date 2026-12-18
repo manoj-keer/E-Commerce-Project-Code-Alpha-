@@ -81,6 +81,14 @@ export function createApp(options = {}) {
   app.use(cookieParser(activeEnv.COOKIE_SECRET));
 
   // 6. Request body parsing with strict payload size limits
+  // Scoped 7mb limit strictly for 5MB binary base64 image uploads on the admin image route
+  app.post(
+    '/api/admin/products/:id/images',
+    express.json({
+      limit: '7mb',
+      strict: true
+    })
+  );
   app.use(
     express.json({
       limit: REQUEST_BODY_LIMIT,

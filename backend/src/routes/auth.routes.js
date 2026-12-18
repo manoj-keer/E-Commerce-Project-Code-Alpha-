@@ -19,6 +19,7 @@ import {
  *   POST /api/auth/logout
  *   POST /api/auth/logout-all
  *   GET  /api/auth/me
+ *   GET  /api/auth/session
  *   GET  /api/auth/csrf        (canonical)
  *   GET  /api/auth/csrf-token  (backwards-compatible alias)
  *
@@ -42,6 +43,7 @@ export function createAuthRouter({ env, authRepository }) {
 
   router.get('/csrf', authController.getCsrf);
   router.get('/csrf-token', authController.getCsrf);
+  router.get('/session', authController.getSession);
   router.get('/me', requireAuth, authController.getMe);
 
   router.post(

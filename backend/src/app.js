@@ -14,20 +14,26 @@ import { createCsrfMiddleware } from './middleware/csrf.middleware.js';
 import { errorMiddleware } from './middleware/error.middleware.js';
 import { notFoundMiddleware } from './middleware/not-found.middleware.js';
 import { createRateLimiter } from './middleware/rate-limit.middleware.js';
+import { createRateLimitStore } from './utils/rate-limit-store.js';
+import { logger } from './utils/logger.js';
 import { requestIdMiddleware } from './middleware/request-id.middleware.js';
 import { createPgAddressRepository } from './models/address.model.js';
 import { createPgAdminRepository } from './models/admin.model.js';
 import { createPgAuthRepository } from './models/auth.model.js';
 import { createPgCartWishlistRepository } from './models/cart-wishlist.model.js';
 import { createPgCatalogRepository } from './models/catalog.model.js';
+import { createPgCouponRepository } from './models/coupon.model.js';
 import { createPgOrderRepository } from './models/order.model.js';
+import { createPgReviewRepository } from './models/review.model.js';
 import { createAddressRouter } from './routes/address.routes.js';
 import { createAdminRouter } from './routes/admin.routes.js';
 import { createAuthRouter } from './routes/auth.routes.js';
 import { createCartWishlistRouter } from './routes/cart-wishlist.routes.js';
 import { createCatalogRouter } from './routes/catalog.routes.js';
+import { createCouponRouter } from './routes/coupon.routes.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createOrderRouter } from './routes/order.routes.js';
+import { createReviewRouter } from './routes/review.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -46,6 +52,9 @@ const FRONTEND_DIR = path.resolve(__dirname, '../../frontend');
  * @param {object} [options.cartWishlistRepository] - Custom or PostgreSQL cart & wishlist repository
  * @param {object} [options.orderRepository] - Custom or PostgreSQL checkout & order repository
  * @param {object} [options.adminRepository] - Custom or PostgreSQL admin dashboard, analytics & audit repository
+ * @param {object} [options.couponRepository] - Custom or PostgreSQL coupon management repository
+ * @param {object} [options.reviewRepository] - Custom or PostgreSQL product review repository
+ * @param {object} [options.rateLimitStore] - Custom shared rate-limit store (tests / injection)
  * @param {object} [options.cloudinaryService] - Custom or Cloudinary media storage service
  * @param {function(import('express').Express, object): void} [options.registerAdditionalRoutes] - Optional hook for test/module route extensions
  * @param {boolean} [options.serveStaticFrontend=true] - Serve Vanilla HTML/CSS/JS frontend directory if present
@@ -70,12 +79,52 @@ export function createApp(options = {}) {
   // 3. Explicit origin allowlist CORS protection
   app.use(createCorsMiddleware(activeEnv));
 
-  // 4. General API rate limiting foundation
+  // 4. General API rate limiting foundation backed by a shared store.
+  //    - 'auto'/'postgres': PostgreSQL rate_limit_counters (multi-instance safe)
+  //    - 'memory' (default in tests): single-process Map
+  const rateLimitStore =
+    options.rateLimitStore ||
+    createRateLimitStore({
+      pool: getDatabasePool(activeEnv),
+      mode:
+        activeEnv.NODE_ENV === 'test'
+          ? 'memory'
+          : activeEnv.RATE_LIMIT_STORE || 'auto'
+    });
+
+  // Startup validation — never fail silently if the shared store is unusable
+  Promise.resolve(rateLimitStore.verify?.())
+    .then((result) => {
+      if (result && result.ok === false) {
+        logger.error(
+          'Rate-limit store verification FAILED — falling back to in-memory counters until the database recovers',
+          { mode: result.mode, error: result.error || 'unknown' }
+        );
+      } else if (result) {
+        logger.info('Rate-limit store ready', { mode: result.mode });
+      }
+    })
+    .catch((error) => {
+      logger.error('Rate-limit store verification errored', { error: error.message });
+    });
+
   const apiRateLimiter = createRateLimiter({
     windowMs: activeEnv.RATE_LIMIT_WINDOW_MS,
-    maxRequests: activeEnv.RATE_LIMIT_MAX_REQUESTS
+    maxRequests: activeEnv.RATE_LIMIT_MAX_REQUESTS,
+    store: rateLimitStore,
+    scope: 'api'
   });
   app.use('/api', apiRateLimiter);
+
+  // Dedicated checkout bucket (separate scope so checkout bursts cannot be
+  // masked by — or mask — general API or auth limits)
+  const checkoutRateLimiter = createRateLimiter({
+    windowMs: activeEnv.RATE_LIMIT_WINDOW_MS,
+    maxRequests: activeEnv.RATE_LIMIT_MAX_REQUESTS,
+    store: rateLimitStore,
+    scope: 'checkout'
+  });
+  app.use('/api/checkout', checkoutRateLimiter);
 
   // 5. Cookie parsing (signed and unsigned cookies)
   app.use(cookieParser(activeEnv.COOKIE_SECRET));
@@ -132,6 +181,12 @@ export function createApp(options = {}) {
   const adminRepository =
     options.adminRepository || createPgAdminRepository(getDatabasePool(activeEnv));
 
+  const couponRepository =
+    options.couponRepository || createPgCouponRepository(getDatabasePool(activeEnv));
+
+  const reviewRepository =
+    options.reviewRepository || createPgReviewRepository(getDatabasePool(activeEnv));
+
   const recordAuditLog =
     typeof adminRepository?.recordAuditLog === 'function'
       ? (entry) => adminRepository.recordAuditLog(entry)
@@ -141,7 +196,10 @@ export function createApp(options = {}) {
   app.use('/api', createHealthRouter({ checkDatabase }));
 
   // 9. Mount authentication and identity router (/api/auth/*)
-  app.use('/api/auth', createAuthRouter({ env: activeEnv, authRepository }));
+  app.use(
+    '/api/auth',
+    createAuthRouter({ env: activeEnv, authRepository, rateLimitStore })
+  );
 
   // 10. Mount product catalog, category, image, and inventory router (/api/*)
   app.use(
@@ -182,6 +240,28 @@ export function createApp(options = {}) {
       env: activeEnv,
       authRepository,
       orderRepository,
+      recordAuditLog
+    })
+  );
+
+  // 13B. Mount coupon management & validation router (/api/admin/coupons/*, /api/coupons/validate)
+  app.use(
+    '/api',
+    createCouponRouter({
+      env: activeEnv,
+      authRepository,
+      couponRepository,
+      recordAuditLog
+    })
+  );
+
+  // 13C. Mount product review & moderation router (/api/products/:slug/reviews, /api/reviews/*, /api/admin/reviews/*)
+  app.use(
+    '/api',
+    createReviewRouter({
+      env: activeEnv,
+      authRepository,
+      reviewRepository,
       recordAuditLog
     })
   );

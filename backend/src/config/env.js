@@ -130,6 +130,18 @@ export const envSchema = z.object({
     z.number().int().min(1, 'RATE_LIMIT_MAX_REQUESTS must be at least 1')
   ),
 
+  // Shared rate-limit storage strategy:
+  //   'auto'     — PostgreSQL counter table when a pool is available, else memory
+  //   'postgres' — force shared PostgreSQL store (production multi-instance)
+  //   'memory'   — force single-instance in-memory store (local dev convenience)
+  RATE_LIMIT_STORE: z.preprocess(
+    (val) =>
+      typeof val === 'string' && val.trim().length > 0
+        ? val.trim().toLowerCase()
+        : undefined,
+    z.enum(['auto', 'postgres', 'memory']).default('auto')
+  ),
+
   ACCESS_TOKEN_TTL_SECONDS: z.preprocess(
     (val) => (val === undefined || val === '' ? 900 : Number(val)),
     z

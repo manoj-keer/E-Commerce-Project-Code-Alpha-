@@ -1,4 +1,5 @@
 import { enforceZeroBrowserTokenStorage } from './api/http-client.js';
+import { initAccountPage } from './pages/account.page.js';
 import { initCartPage } from './pages/cart.page.js';
 import { initCatalogPage } from './pages/catalog.page.js';
 import { initCheckoutPage } from './pages/checkout.page.js';
@@ -32,6 +33,8 @@ export async function bootstrapStorefront() {
     await initOrdersPage();
   } else if (pageId === 'order') {
     await initOrderDetailPage();
+  } else if (pageId === 'account') {
+    await initAccountPage();
   } else {
     await initHomePage();
   }

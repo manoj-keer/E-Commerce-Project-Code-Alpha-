@@ -607,3 +607,23 @@
   color: var(--status-err);
   font-weight: 500;
 }
+
+/* ==========================================================================
+   Product Card Rating Line (APPROVED-review aggregates from the catalog API)
+   ========================================================================== */
+.product-card-rating {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.15rem 0 0.45rem;
+  font-size: 0.8125rem;
+}
+
+.product-card-rating-stars {
+  color: #e0a106;
+  letter-spacing: 0.04em;
+}
+
+.product-card-rating-count {
+  color: var(--color-text-muted, #6b675f);
+}

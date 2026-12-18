@@ -56,7 +56,8 @@ export function createOrderService({ orderRepository }) {
     const validation = await orderRepository.validateCheckoutState({
       userId: user.id,
       addressId: payload.addressId,
-      paymentMethod: payload.paymentMethod || 'COD'
+      paymentMethod: payload.paymentMethod || 'COD',
+      couponCode: payload.couponCode || null
     });
 
     return { validation };
@@ -72,7 +73,8 @@ export function createOrderService({ orderRepository }) {
       userId: user.id,
       addressId: payload.addressId,
       paymentMethod: payload.paymentMethod || 'COD',
-      idempotencyKey
+      idempotencyKey,
+      couponCode: payload.couponCode || null
     });
 
     logger.info('Customer checkout order processed', {

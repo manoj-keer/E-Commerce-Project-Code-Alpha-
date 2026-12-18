@@ -116,6 +116,14 @@ export function formatProductRow(row, images = []) {
     isFeatured: Boolean(row.is_featured ?? row.isFeatured),
     primaryImageUrl: primaryImage ? primaryImage.imageUrl : null,
     images: formattedImages,
+    averageRating:
+      row.average_rating !== undefined && row.average_rating !== null
+        ? Number(row.average_rating)
+        : row.averageRating ?? 0,
+    reviewCount:
+      row.review_count !== undefined && row.review_count !== null
+        ? Number(row.review_count)
+        : row.reviewCount ?? 0,
     createdAt: row.created_at
       ? new Date(row.created_at).toISOString()
       : row.createdAt || null,
@@ -496,7 +504,12 @@ export function createPgCatalogRepository(pool) {
          p.updated_at,
          c.name AS category_name,
          c.slug AS category_slug,
-         c.is_active AS category_is_active
+         c.is_active AS category_is_active,         (SELECT COUNT(*)::int
+            FROM reviews r
+            WHERE r.product_id = p.id AND r.status = 'APPROVED') AS review_count,
+         (SELECT COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0)
+            FROM reviews r
+            WHERE r.product_id = p.id AND r.status = 'APPROVED') AS average_rating
        FROM products p
        INNER JOIN categories c ON c.id = p.category_id
        ${whereSql}
@@ -537,7 +550,12 @@ export function createPgCatalogRepository(pool) {
          p.updated_at,
          c.name AS category_name,
          c.slug AS category_slug,
-         c.is_active AS category_is_active
+         c.is_active AS category_is_active,         (SELECT COUNT(*)::int
+            FROM reviews r
+            WHERE r.product_id = p.id AND r.status = 'APPROVED') AS review_count,
+         (SELECT COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0)
+            FROM reviews r
+            WHERE r.product_id = p.id AND r.status = 'APPROVED') AS average_rating
        FROM products p
        INNER JOIN categories c ON c.id = p.category_id
        WHERE p.slug = $1
@@ -571,7 +589,12 @@ export function createPgCatalogRepository(pool) {
          p.updated_at,
          c.name AS category_name,
          c.slug AS category_slug,
-         c.is_active AS category_is_active
+         c.is_active AS category_is_active,         (SELECT COUNT(*)::int
+            FROM reviews r
+            WHERE r.product_id = p.id AND r.status = 'APPROVED') AS review_count,
+         (SELECT COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0)
+            FROM reviews r
+            WHERE r.product_id = p.id AND r.status = 'APPROVED') AS average_rating
        FROM products p
        INNER JOIN categories c ON c.id = p.category_id
        WHERE p.id = $1

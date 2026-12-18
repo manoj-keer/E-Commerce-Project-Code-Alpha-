@@ -87,7 +87,7 @@ PostgreSQL automatically creates unique B-Tree indexes for all `PRIMARY KEY` and
 
 ## 5. Transactional Order Creation Strategy
 
-Prepared in `backend/src/models/order-transaction.model.js` (`executeOrderCreationTransaction`):
+Implemented in `backend/src/models/order.model.js` (`createOrderFromCart`) with coupon validation in `backend/src/models/coupon.model.js` (the former standalone `order-transaction.model.js` was consolidated and removed — see `FINAL_COMPLETION_REPORT.md`):
 
 1. **Idempotency Guard**: If `idempotency_key` is supplied, checks for an existing order inside the transaction before mutating state (`uq_orders_idempotency_key` prevents race-condition duplicates).
 2. **Customer & Address Verification**: Confirms `users.is_active = TRUE` and verifies that the target `addresses.id` belongs to `user_id`, capturing an immutable `shipping_address_snapshot` JSONB object.

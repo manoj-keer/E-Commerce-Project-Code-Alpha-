@@ -91,6 +91,7 @@ Required variables validated at startup by `backend/src/config/env.js`:
 - `JWT_ACCESS_SECRET` (minimum 32 characters)
 - `JWT_REFRESH_SECRET` (minimum 32 characters)
 - `COOKIE_SECRET` (minimum 32 characters)
+- `RATE_LIMIT_STORE` (`auto` | `postgres` | `memory` — use `postgres` in production for multi-instance-safe rate limiting; see `.env.example`)
 
 ---
 

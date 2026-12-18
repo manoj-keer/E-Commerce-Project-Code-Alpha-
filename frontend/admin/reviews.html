@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Admin product review moderation queue: approve or reject customer reviews before they appear publicly — CodeAlpha E-Commerce Platform."
+    />
+    <title>Review Moderation — CodeAlpha Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/admin/css/admin.css" />
+  </head>
+  <body class="admin-body" data-admin-page="reviews">
+    <a href="#admin-main-content" class="skip-link">Skip to main content</a>
+
+    <div id="admin-gate-mount" class="admin-gate-viewport"></div>
+
+    <div id="admin-shell-root" class="admin-shell hidden">
+      <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop"></div>
+      <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin Sidebar"></aside>
+
+      <div class="admin-main-column">
+        <header id="admin-topbar" class="admin-topbar"></header>
+
+        <main id="admin-main-content" class="admin-content">
+          <div class="admin-page-header">
+            <div>
+              <span class="section-eyebrow">Moderation</span>
+              <h1 class="admin-page-title">Review Moderation</h1>
+              <p id="reviews-page-subtitle" class="admin-page-subtitle" aria-live="polite">
+                Loading review queue…
+              </p>
+            </div>
+          </div>
+
+          <form id="reviews-filter-form" class="admin-toolbar" aria-label="Filter Reviews">
+            <div class="admin-toolbar-field">
+              <label for="reviews-status-filter" class="form-label">Status</label>
+              <select id="reviews-status-filter" class="form-select">
+                <option value="PENDING">Pending Review</option>
+                <option value="APPROVED">Approved</option>
+                <option value="REJECTED">Rejected</option>
+                <option value="">All Statuses</option>
+              </select>
+            </div>
+
+            <div class="admin-toolbar-field is-search">
+              <label for="reviews-search-input" class="form-label">Search</label>
+              <input
+                id="reviews-search-input"
+                type="search"
+                class="form-input"
+                placeholder="Reviewer, product, or text"
+              />
+            </div>
+
+            <div class="admin-toolbar-actions">
+              <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+              <button type="button" id="reviews-filter-reset" class="btn-secondary btn-sm">
+                Reset
+              </button>
+            </div>
+          </form>
+
+          <section aria-labelledby="reviews-queue-heading">
+            <h2 id="reviews-queue-heading" class="sr-only">Review Moderation Queue</h2>
+            <div id="reviews-queue-mount" class="admin-review-queue" aria-live="polite"></div>
+            <div id="reviews-pagination-mount"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/admin/js/admin.js"></script>
+  </body>
+</html>

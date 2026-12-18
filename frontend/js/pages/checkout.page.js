@@ -18,7 +18,8 @@ import {
   generateCheckoutIdempotencyKey,
   placeOrder,
   updateAddress,
-  validateCheckout
+  validateCheckout,
+  validateCouponCode
 } from '../services/checkout-orders.service.js';
 import {
   clearChildren,
@@ -487,7 +488,11 @@ export function renderCheckoutSummary(container, state = {}) {
     validationIssues = [],
     isValidating = false,
     isPlacingOrder = false,
-    onPlaceOrder
+    appliedCouponCode = null,
+    isCouponBusy = false,
+    onPlaceOrder,
+    onApplyCoupon,
+    onRemoveCoupon
   } = state;
 
   const displayItems =
@@ -557,6 +562,102 @@ export function renderCheckoutSummary(container, state = {}) {
             text: formatCurrency(item.lineTotal)
           })
         ]
+      })
+    );
+  }
+
+  const couponBlock = createElement('div', {
+    className: 'checkout-coupon-block',
+    attrs: { 'aria-label': 'Coupon code' }
+  });
+
+  if (appliedCouponCode) {
+    const couponStatus = validation?.coupon
+      ? `Saving ${formatCurrency(validation.summary?.discountAmount || '0.00')} on this order`
+      : 'Verifying coupon against your cart…';
+
+    couponBlock.append(
+      createElement('div', {
+        className: 'checkout-coupon-applied',
+        children: [
+          createElement('span', {
+            className: 'checkout-coupon-code',
+            text: appliedCouponCode
+          }),
+          createElement('span', {
+            className: 'checkout-coupon-status',
+            text: couponStatus
+          }),
+          createElement('button', {
+            className: 'btn-secondary btn-sm checkout-coupon-remove',
+            text: 'Remove',
+            attrs: {
+              type: 'button',
+              id: 'checkout-coupon-remove-btn',
+              'aria-label': `Remove coupon ${appliedCouponCode}`,
+              disabled: isCouponBusy
+            }
+          })
+        ]
+      })
+    );
+
+    couponBlock
+      .querySelector('#checkout-coupon-remove-btn')
+      ?.addEventListener('click', () => {
+        if (typeof onRemoveCoupon === 'function') {
+          return onRemoveCoupon();
+        }
+        return undefined;
+      });
+  } else {
+    const couponInput = createElement('input', {
+      className: 'checkout-coupon-input',
+      attrs: {
+        type: 'text',
+        id: 'checkout-coupon-input',
+        name: 'couponCode',
+        placeholder: 'Coupon code (e.g. SAVE10)',
+        autocomplete: 'off',
+        maxlength: '50',
+        'aria-label': 'Coupon code'
+      }
+    });
+
+    const applyBtn = createElement('button', {
+      className: 'btn-secondary btn-sm checkout-coupon-apply',
+      text: isCouponBusy ? 'Applying…' : 'Apply',
+      attrs: {
+        type: 'button',
+        id: 'checkout-coupon-apply-btn',
+        disabled: isCouponBusy
+      }
+    });
+
+    const submitCoupon = () => {
+      if (typeof onApplyCoupon === 'function') {
+        return onApplyCoupon(couponInput.value);
+      }
+      return undefined;
+    };
+
+    applyBtn.addEventListener('click', submitCoupon);
+    couponInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        submitCoupon();
+      }
+    });
+
+    couponBlock.append(
+      createElement('label', {
+        className: 'checkout-coupon-label',
+        attrs: { for: 'checkout-coupon-input' },
+        text: 'Have a coupon?'
+      }),
+      createElement('div', {
+        className: 'checkout-coupon-row',
+        children: [couponInput, applyBtn]
       })
     );
   }
@@ -636,6 +737,7 @@ export function renderCheckoutSummary(container, state = {}) {
       text: 'Order Review'
     }),
     itemsList,
+    couponBlock,
     createElement('div', {
       className: 'cart-summary-rows',
       children: [
@@ -738,6 +840,8 @@ export async function initCheckoutPage(options = {}) {
   let isValidating = false;
   let isPlacingOrder = false;
   let isLoaded = false;
+  let appliedCouponCode = null;
+  let isCouponBusy = false;
   let editingAddress = null;
   let showAddressForm = false;
 
@@ -753,7 +857,7 @@ export async function initCheckoutPage(options = {}) {
     const itemsSig = (currentCart?.items || [])
       .map((i) => `${i.productId}:${i.quantity}:${i.unitPrice}`)
       .join('|');
-    return `${selectedAddressId || 'none'}::${itemsSig}`;
+    return `${selectedAddressId || 'none'}::${itemsSig}::${appliedCouponCode || 'no-coupon'}`;
   }
 
   function refreshIdempotencyKeyIfNeeded() {
@@ -894,7 +998,11 @@ export async function initCheckoutPage(options = {}) {
       validationIssues,
       isValidating,
       isPlacingOrder,
-      onPlaceOrder: handlePlaceOrder
+      appliedCouponCode,
+      isCouponBusy,
+      onPlaceOrder: handlePlaceOrder,
+      onApplyCoupon: handleApplyCoupon,
+      onRemoveCoupon: handleRemoveCoupon
     });
   }
 
@@ -943,6 +1051,48 @@ export async function initCheckoutPage(options = {}) {
     });
   }
 
+  async function handleApplyCoupon(rawCode) {
+    const code = String(rawCode || '').trim().toUpperCase();
+    if (!code || isCouponBusy) return;
+
+    isCouponBusy = true;
+    renderAddressSection();
+
+    try {
+      await validateCouponCode({ couponCode: code }, { fetchImpl });
+      appliedCouponCode = code;
+      showToast({
+        title: 'Coupon Applied',
+        message: `${code} will be applied to your order total.`,
+        type: 'success'
+      });
+      await runServerCheckoutValidation();
+    } catch (err) {
+      if (handleUnauthorized(err)) return;
+      showToast({
+        title: 'Coupon Not Applied',
+        message: err?.message || 'This coupon could not be applied to your cart.',
+        type: 'error'
+      });
+    } finally {
+      isCouponBusy = false;
+      renderAddressSection();
+    }
+  }
+
+  async function handleRemoveCoupon() {
+    if (!appliedCouponCode || isCouponBusy) return;
+    const removed = appliedCouponCode;
+    appliedCouponCode = null;
+    showToast({
+      title: 'Coupon Removed',
+      message: `${removed} was removed from this order.`,
+      type: 'info'
+    });
+    await runServerCheckoutValidation();
+    renderAddressSection();
+  }
+
   async function runServerCheckoutValidation() {
     if (!currentCart || !currentCart.items?.length) {
       validation = null;
@@ -966,7 +1116,8 @@ export async function initCheckoutPage(options = {}) {
       const result = await validateCheckout(
         {
           addressId: selectedAddressId,
-          paymentMethod: 'COD'
+          paymentMethod: 'COD',
+          couponCode: appliedCouponCode
         },
         { fetchImpl }
       );
@@ -1004,7 +1155,8 @@ export async function initCheckoutPage(options = {}) {
         {
           addressId: selectedAddressId,
           paymentMethod: 'COD',
-          idempotencyKey: key
+          idempotencyKey: key,
+          couponCode: appliedCouponCode
         },
         { fetchImpl }
       );

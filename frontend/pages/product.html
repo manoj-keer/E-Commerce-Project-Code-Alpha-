@@ -43,6 +43,37 @@
       <!-- Dynamic Product Details Mount -->
       <div id="product-detail-mount" aria-live="polite"></div>
 
+      <!-- Product Reviews & Ratings (APPROVED reviews only, server-enforced) -->
+      <section
+        class="page-section hidden"
+        id="product-reviews-section"
+        aria-labelledby="reviews-heading"
+        hidden
+      >
+        <div class="section-header">
+          <div>
+            <span class="section-eyebrow">Customer Feedback</span>
+            <h2 id="reviews-heading" class="section-title">Reviews &amp; Ratings</h2>
+          </div>
+          <div class="reviews-sort">
+            <label for="reviews-sort-select" class="reviews-sort-label"
+              >Sort reviews</label
+            >
+            <select id="reviews-sort-select" class="reviews-sort-select">
+              <option value="newest">Newest first</option>
+              <option value="highest">Highest rated</option>
+              <option value="lowest">Lowest rated</option>
+              <option value="oldest">Oldest first</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="review-summary-mount" aria-live="polite"></div>
+        <div id="review-form-mount"></div>
+        <div id="reviews-list-mount" class="reviews-list" aria-live="polite"></div>
+        <div id="reviews-pagination-mount" class="reviews-pagination"></div>
+      </section>
+
       <!-- Related Products Section -->
       <section class="page-section" aria-labelledby="related-products-heading">
         <div class="section-header">

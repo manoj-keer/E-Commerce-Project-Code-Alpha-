@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Admin coupon management: create, edit, activate, deactivate, and delete discount codes with usage analytics — CodeAlpha E-Commerce Platform."
+    />
+    <title>Coupon Management — CodeAlpha Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="/css/variables.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/admin/css/admin.css" />
+  </head>
+  <body class="admin-body" data-admin-page="coupons">
+    <a href="#admin-main-content" class="skip-link">Skip to main content</a>
+
+    <div id="admin-gate-mount" class="admin-gate-viewport"></div>
+
+    <div id="admin-shell-root" class="admin-shell hidden">
+      <div id="admin-sidebar-backdrop" class="admin-sidebar-backdrop"></div>
+      <aside id="admin-sidebar" class="admin-sidebar" aria-label="Admin Sidebar"></aside>
+
+      <div class="admin-main-column">
+        <header id="admin-topbar" class="admin-topbar"></header>
+
+        <main id="admin-main-content" class="admin-content">
+          <div class="admin-page-header">
+            <div>
+              <span class="section-eyebrow">Promotions</span>
+              <h1 class="admin-page-title">Coupon Management</h1>
+              <p id="coupons-page-subtitle" class="admin-page-subtitle" aria-live="polite">
+                Loading coupons…
+              </p>
+            </div>
+            <div class="admin-page-actions">
+              <button type="button" id="coupon-create-btn" class="btn-primary btn-sm">
+                Create Coupon
+              </button>
+            </div>
+          </div>
+
+          <section id="coupon-form-mount" class="admin-panel hidden" aria-label="Coupon form"></section>
+
+          <form id="coupons-filter-form" class="admin-toolbar" aria-label="Filter Coupons">
+            <div class="admin-toolbar-field is-search">
+              <label for="coupons-search-input" class="form-label">Search</label>
+              <input
+                id="coupons-search-input"
+                type="search"
+                class="form-input"
+                placeholder="Coupon code"
+              />
+            </div>
+
+            <div class="admin-toolbar-field">
+              <label for="coupons-status-filter" class="form-label">Status</label>
+              <select id="coupons-status-filter" class="form-select">
+                <option value="">All Statuses</option>
+                <option value="ACTIVE">Active</option>
+                <option value="SCHEDULED">Scheduled</option>
+                <option value="EXPIRED">Expired</option>
+                <option value="INACTIVE">Inactive</option>
+              </select>
+            </div>
+
+            <div class="admin-toolbar-actions">
+              <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+              <button type="button" id="coupons-filter-reset" class="btn-secondary btn-sm">
+                Reset
+              </button>
+            </div>
+          </form>
+
+          <section aria-labelledby="coupons-list-heading">
+            <h2 id="coupons-list-heading" class="sr-only">Coupons Table</h2>
+            <div id="coupons-table-mount" aria-live="polite"></div>
+            <div id="coupons-pagination-mount"></div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <script type="module" src="/admin/js/admin.js"></script>
+  </body>
+</html>

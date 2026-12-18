@@ -133,19 +133,42 @@ export async function deleteAddress(addressId, options = {}) {
  * @returns {Promise<object>}
  */
 export async function validateCheckout(
-  { addressId, paymentMethod = 'COD' },
+  { addressId, paymentMethod = 'COD', couponCode = null },
   options = {}
 ) {
   const res = await apiRequest('/api/checkout/validate', {
     method: 'POST',
     body: {
       addressId,
-      paymentMethod
+      paymentMethod,
+      ...(couponCode ? { couponCode } : {})
     },
     fetchImpl: options.fetchImpl
   });
 
   return res.data?.validation || null;
+}
+
+/**
+ * Previews a coupon against the LIVE server-side cart
+ * (`POST /api/coupons/validate`). Totals are always recomputed by the
+ * backend — the client never sends a subtotal.
+ *
+ * @param {{ couponCode: string }} payload
+ * @param {{ fetchImpl?: typeof fetch }} [options={}]
+ * @returns {Promise<{ coupon: object, preview: object }>}
+ */
+export async function validateCouponCode(payload, options = {}) {
+  const res = await apiRequest('/api/coupons/validate', {
+    method: 'POST',
+    body: { couponCode: payload.couponCode },
+    fetchImpl: options.fetchImpl
+  });
+
+  return {
+    coupon: res.data?.coupon || null,
+    preview: res.data?.preview || null
+  };
 }
 
 /**
@@ -157,7 +180,7 @@ export async function validateCheckout(
  * @returns {Promise<{ order: object, idempotentReplay: boolean, message: string }>}
  */
 export async function placeOrder(
-  { addressId, paymentMethod = 'COD', idempotencyKey },
+  { addressId, paymentMethod = 'COD', idempotencyKey, couponCode = null },
   options = {}
 ) {
   const resolvedKey = idempotencyKey || generateCheckoutIdempotencyKey();
@@ -170,7 +193,8 @@ export async function placeOrder(
     body: {
       addressId,
       paymentMethod,
-      idempotencyKey: resolvedKey
+      idempotencyKey: resolvedKey,
+      ...(couponCode ? { couponCode } : {})
     },
     fetchImpl: options.fetchImpl
   });

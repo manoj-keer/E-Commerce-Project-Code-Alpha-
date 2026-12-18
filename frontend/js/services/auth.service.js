@@ -116,6 +116,64 @@ export async function registerCustomer(
 }
 
 /**
+ * Fetches the authenticated customer's safe profile (`GET /api/auth/profile`).
+ *
+ * @param {{ fetchImpl?: typeof fetch }} [options={}]
+ * @returns {Promise<object>} safe user fields only
+ */
+export async function fetchUserProfile(options = {}) {
+  const res = await apiRequest('/api/auth/profile', {
+    method: 'GET',
+    retryOnExpiredSession: false,
+    fetchImpl: options.fetchImpl
+  });
+  return res.data?.user || null;
+}
+
+/**
+ * Updates permitted profile fields (`PATCH /api/auth/profile`).
+ * Only `fullName` is accepted — privileged fields are rejected server-side.
+ *
+ * @param {{ fullName: string }} payload
+ * @param {{ fetchImpl?: typeof fetch }} [options={}]
+ * @returns {Promise<object>} updated safe user fields
+ */
+export async function updateUserProfile(payload, options = {}) {
+  const res = await apiRequest('/api/auth/profile', {
+    method: 'PATCH',
+    body: { fullName: payload.fullName },
+    retryOnExpiredSession: false,
+    fetchImpl: options.fetchImpl
+  });
+  currentUser = res.data?.user || currentUser;
+  notifyAuthListeners();
+  return currentUser;
+}
+
+/**
+ * Changes the password (`POST /api/auth/password`) after current-password
+ * verification; all OTHER sessions are revoked server-side.
+ *
+ * @param {{ currentPassword: string, newPassword: string }} payload
+ * @param {{ fetchImpl?: typeof fetch }} [options={}]
+ * @returns {Promise<{ revokedSessionsCount: number }>}
+ */
+export async function changeUserPassword(payload, options = {}) {
+  const res = await apiRequest('/api/auth/password', {
+    method: 'POST',
+    body: {
+      currentPassword: payload.currentPassword,
+      newPassword: payload.newPassword
+    },
+    retryOnExpiredSession: false,
+    fetchImpl: options.fetchImpl
+  });
+  return {
+    revokedSessionsCount: res.data?.revokedSessionsCount ?? 0
+  };
+}
+
+/**
  * Logs out the current session via `POST /api/auth/logout`.
  */
 export async function logoutCustomer(options = {}) {

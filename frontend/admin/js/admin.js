@@ -23,7 +23,9 @@ export const ADMIN_NAV_ITEMS = Object.freeze([
   { id: 'orders', label: 'Orders', href: '/admin/orders.html' },
   { id: 'products', label: 'Products', href: '/admin/products.html' },
   { id: 'customers', label: 'Customers', href: '/admin/customers.html' },
-  { id: 'inventory', label: 'Inventory', href: '/admin/inventory.html' }
+  { id: 'inventory', label: 'Inventory', href: '/admin/inventory.html' },
+  { id: 'coupons', label: 'Coupons', href: '/admin/coupons.html' },
+  { id: 'reviews', label: 'Reviews', href: '/admin/reviews.html' }
 ]);
 
 /**
@@ -731,7 +733,7 @@ export function renderAdminChrome({ activePage, pageTitle, user, onLogout }) {
  *    immediately locks down the workspace and displays the appropriate gate.
  *
  * @param {object} options
- * @param {'dashboard' | 'orders' | 'products' | 'customers' | 'inventory'} options.activePage
+ * @param {'dashboard' | 'orders' | 'products' | 'customers' | 'inventory' | 'coupons' | 'reviews'} options.activePage
  * @param {string} options.pageTitle
  * @param {function(object): Promise<void>} options.mountPage
  * @param {function(object): Promise<object | null>} [options.hydrateSessionFn]
@@ -865,6 +867,14 @@ export async function bootAdminConsoleFromDocument() {
     inventory: {
       title: 'Inventory Control',
       load: () => import('./inventory.page.js').then((m) => m.initInventoryPage)
+    },
+    coupons: {
+      title: 'Coupon Management',
+      load: () => import('./coupons.page.js').then((m) => m.initCouponsPage)
+    },
+    reviews: {
+      title: 'Review Moderation',
+      load: () => import('./reviews.page.js').then((m) => m.initReviewsPage)
     }
   };
 

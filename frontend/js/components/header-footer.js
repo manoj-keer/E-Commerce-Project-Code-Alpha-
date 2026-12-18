@@ -469,6 +469,22 @@ export async function initSharedLayout(options = {}) {
       ]
     });
 
+    const accountLink = createElement('a', {
+      className: 'action-pill-btn',
+      attrs: {
+        href: '/pages/account.html',
+        id: 'header-account-link',
+        'aria-label': 'My account profile',
+        'aria-current': activePage === 'account' ? 'page' : null
+      },
+      children: [
+        createElement('span', {
+          className: 'action-label-text',
+          text: 'Account'
+        })
+      ]
+    });
+
     const ordersLink = createElement('a', {
       className: 'action-pill-btn',
       attrs: {
@@ -668,6 +684,7 @@ export async function initSharedLayout(options = {}) {
         wishlistLink,
         cartLink,
         ordersLink,
+        accountLink,
         accountBtn,
         mobileToggleBtn
       ]

@@ -299,18 +299,72 @@ export function createPgAuthRepository(pool) {
 
   /**
    * Revokes all active sessions for a user (`POST /api/auth/logout-all`).
+   * Optionally keeps one session alive — used after password changes so the
+   * caller's current session continues while every OTHER session dies.
    */
-  async function revokeAllUserSessions(userId, reason = 'LOGOUT_ALL') {
+  async function revokeAllUserSessions(
+    userId,
+    reason = 'LOGOUT_ALL',
+    { exceptSessionId = null } = {}
+  ) {
     const result = await pool.query(
       `UPDATE auth_sessions
        SET revoked_at = NOW(),
            revocation_reason = $2
        WHERE user_id = $1
          AND revoked_at IS NULL
+         AND ($3::uuid IS NULL OR id <> $3::uuid)
        RETURNING id`,
-      [userId, reason]
+      [userId, reason, exceptSessionId]
     );
     return result.rowCount || 0;
+  }
+
+  /**
+   * Updates the customer's display name (safe profile fields only).
+   * Privileged fields (role, is_active, email, password) are NOT updatable here.
+   */
+  async function updateUserProfile({ userId, fullName }) {
+    const result = await pool.query(
+      `UPDATE users
+       SET full_name = $1,
+           updated_at = NOW()
+       WHERE id = $2
+         AND is_active = TRUE
+       RETURNING ${SAFE_USER_COLUMNS}`,
+      [fullName, userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  /**
+   * Loads only the credential columns needed for password verification.
+   * The hash never leaves this repository except to the verifier.
+   */
+  async function findUserCredentialsById(userId) {
+    const result = await pool.query(
+      `SELECT id, password_hash, is_active
+       FROM users
+       WHERE id = $1
+       LIMIT 1`,
+      [userId]
+    );
+    return result.rows[0] || null;
+  }
+
+  /**
+   * Replaces the password hash after current-password verification.
+   */
+  async function changeUserPassword({ userId, passwordHash }) {
+    const result = await pool.query(
+      `UPDATE users
+       SET password_hash = $1,
+           updated_at = NOW()
+       WHERE id = $2
+       RETURNING id`,
+      [passwordHash, userId]
+    );
+    return (result.rowCount || 0) > 0;
   }
 
   return {
@@ -322,6 +376,9 @@ export function createPgAuthRepository(pool) {
     rotateRefreshSession,
     revokeSessionByRefreshTokenHash,
     revokeSessionById,
-    revokeAllUserSessions
+    revokeAllUserSessions,
+    updateUserProfile,
+    findUserCredentialsById,
+    changeUserPassword
   };
 }

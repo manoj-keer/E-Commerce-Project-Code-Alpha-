@@ -49,7 +49,13 @@ export const checkoutValidateSchema = z
           message: 'Only Cash on Delivery (COD) is supported in this release'
         })
       })
-      .default('COD')
+      .default('COD'),
+    couponCode: z
+      .string()
+      .trim()
+      .max(50, 'couponCode cannot exceed 50 characters')
+      .optional()
+      .nullable()
   })
   .strict();
 
@@ -72,6 +78,12 @@ export const createOrderSchema = z
         })
       })
       .default('COD'),
+    couponCode: z
+      .string()
+      .trim()
+      .max(50, 'couponCode cannot exceed 50 characters')
+      .optional()
+      .nullable(),
     idempotencyKey: idempotencyKeySchema.optional()
   })
   .strict();

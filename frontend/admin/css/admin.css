@@ -1032,3 +1032,91 @@
     padding: var(--space-4);
   }
 }
+
+/* ==========================================================================
+   Coupon Management & Review Moderation
+   ========================================================================== */
+.admin-coupon-form {
+  margin-top: 0.5rem;
+}
+
+.admin-form-footer {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.admin-table-subtext {
+  font-size: 0.75rem;
+  color: var(--color-text-muted, #7a756c);
+  margin-top: 0.15rem;
+}
+
+.admin-table-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+
+.admin-review-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.admin-review-item {
+  border: 1px solid var(--color-border, #e5e0d8);
+  border-radius: 10px;
+  background: var(--color-surface, #fff);
+  padding: 1rem 1.15rem;
+}
+
+.admin-review-header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.admin-review-stars {
+  color: #e0a106;
+  letter-spacing: 0.05em;
+}
+
+.admin-review-date {
+  font-size: 0.75rem;
+  color: var(--color-text-muted, #7a756c);
+  margin-left: auto;
+}
+
+.admin-review-meta {
+  margin: 0.4rem 0 0.25rem;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted, #7a756c);
+}
+
+.admin-review-title {
+  margin: 0.35rem 0 0.25rem;
+  font-size: 1rem;
+}
+
+.admin-review-text {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.admin-review-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: #9a6b00;
+  font-style: italic;
+}
+
+.admin-review-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}

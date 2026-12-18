@@ -238,6 +238,50 @@ export function createAuthController({ env, authRepository }) {
     });
   };
 
+  /**
+   * GET /api/auth/profile
+   */
+  const getProfile = asyncHandler(async (req, res) => {
+    const result = await authService.getProfile(req.user);
+    res.status(200).json({
+      success: true,
+      message: 'Profile retrieved',
+      data: result,
+      requestId: req.requestId
+    });
+  });
+
+  /**
+   * PATCH /api/auth/profile
+   */
+  const updateProfile = asyncHandler(async (req, res) => {
+    const result = await authService.updateProfile(req.user, req.validatedBody, {
+      requestId: req.requestId
+    });
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      data: result,
+      requestId: req.requestId
+    });
+  });
+
+  /**
+   * POST /api/auth/password
+   */
+  const changePassword = asyncHandler(async (req, res) => {
+    const result = await authService.changePassword(req.user, req.validatedBody, {
+      currentSessionId: req.authSession?.sessionId || null,
+      requestId: req.requestId
+    });
+    res.status(200).json({
+      success: true,
+      message: 'Password changed — other sessions have been signed out',
+      data: result,
+      requestId: req.requestId
+    });
+  });
+
   return {
     register,
     login,
@@ -246,6 +290,9 @@ export function createAuthController({ env, authRepository }) {
     logoutAll,
     getMe,
     getSession,
-    getCsrf
+    getCsrf,
+    getProfile,
+    updateProfile,
+    changePassword
   };
 }

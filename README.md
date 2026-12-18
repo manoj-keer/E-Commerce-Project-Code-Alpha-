@@ -8,7 +8,7 @@ A production-oriented Full-Stack E-Commerce Platform built using a **Modular Mon
 
 | Layer | Technology | Purpose |
 | :--- | :--- | :--- |
-| **Frontend** | HTML5, CSS3, Vanilla JavaScript (ES6+ Modules) | Storefront, customer account views, and admin dashboard without frontend framework overhead. |
+| **Frontend** | HTML5, CSS3, Vanilla JavaScript (ES6+ Modules) | Storefront and customer account views (admin dashboard UI pending) without frontend framework overhead. |
 | **Backend** | Node.js (`>=20.0.0`, ES Modules), Express.js | RESTful API, business rule execution, security middleware pipeline. |
 | **Database** | PostgreSQL (Neon Database), `node-postgres` (`pg`) | ACID-compliant relational storage with connection pooling and SSL. |
 | **Auth & Security** | JWT, Argon2id, HttpOnly Cookies, Zod, Helmet, CORS | Memory-hard password hashing, cookie-based session transport, schema validation, and HTTP hardening. |
@@ -121,7 +121,21 @@ npm run build
 
 ---
 
-## 5. Engineering & Security Standards
+## 5. Rollback & Recovery Runbook
+
+| Scenario | Command / Action |
+|---|---|
+| Roll back the latest database migration (dev) | `npm run migrate:rollback` |
+| Roll back in production (explicit opt-in required) | `ALLOW_PRODUCTION_ROLLBACK=true npm run migrate:rollback` |
+| Check applied/pending migrations | `npm run migrate:status` |
+| Bad backend deploy on Render | Roll back to the previous deploy in the Render dashboard (or re-deploy the last green commit from `main`); `/api/health` must return `200` afterwards |
+| Bad frontend static deploy | Re-deploy the previous commit; frontend is static HTML/CSS/JS with no build step, so rollback is instant |
+| Corrupted session state (users stuck logged in) | `POST /api/auth/logout-all` (or truncate/revoke rows in `auth_sessions`) |
+| Verify recovery | `GET /api/ready` → `200` with `database.status: connected`, then run `npm test` |
+
+---
+
+## 6. Engineering & Security Standards
 
 - **Zero LocalStorage Auth**: Authentication tokens use `HttpOnly`, `Secure` cookies exclusively.
 - **100% Parameterized SQL**: Every database query uses positional parameters (`$1, $2`) via `node-postgres`.

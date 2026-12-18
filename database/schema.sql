@@ -275,7 +275,8 @@ CREATE TABLE orders (
   CONSTRAINT fk_orders_coupon
     FOREIGN KEY (coupon_id) REFERENCES coupons(id) ON DELETE RESTRICT,
   CONSTRAINT uq_orders_order_number UNIQUE (order_number),
-  CONSTRAINT uq_orders_idempotency_key UNIQUE (idempotency_key),
+  -- Migration 007: idempotency keys are unique per customer, not globally
+  CONSTRAINT uq_orders_user_idempotency_key UNIQUE (user_id, idempotency_key),
   CONSTRAINT chk_orders_order_number_non_empty CHECK (char_length(btrim(order_number)) > 0),
   CONSTRAINT chk_orders_address_snapshot_object CHECK (
     jsonb_typeof(shipping_address_snapshot) = 'object'

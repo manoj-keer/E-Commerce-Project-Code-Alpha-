@@ -1,0 +1,28 @@
+# Render blueprint for the CodeAlpha E-commerce monolithic backend
+# (Express serves both the REST API and the static Vanilla JS storefront).
+# Docs: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: codealpha-ecommerce
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      # Set these in the Render dashboard (or sync from a secret store):
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      # Generated securely by Render on first provision:
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: COOKIE_SECRET
+        generateValue: true

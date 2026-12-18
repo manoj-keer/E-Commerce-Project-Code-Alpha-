@@ -462,13 +462,15 @@ export function createPgOrderRepository(pool) {
       }
 
       // 2. Idempotency check inside the serialized transaction lock
+      //    Scoped to this customer (migration 007): the same key string from a
+      //    different customer creates an independent order instead of colliding.
       if (idempotencyKey) {
         const existingOrderRes = await client.query(
           `SELECT id, user_id, idempotency_payload_hash
            FROM orders
-           WHERE idempotency_key = $1
+           WHERE user_id = $2 AND idempotency_key = $1
            LIMIT 1`,
-          [idempotencyKey]
+          [idempotencyKey, userId]
         );
 
         const existingOrder = existingOrderRes.rows[0];

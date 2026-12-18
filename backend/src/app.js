@@ -65,7 +65,7 @@ export function createApp(options = {}) {
   app.use(requestIdMiddleware);
 
   // 2. Secure HTTP headers via Helmet
-  app.use(createHelmetMiddleware());
+  app.use(createHelmetMiddleware(activeEnv));
 
   // 3. Explicit origin allowlist CORS protection
   app.use(createCorsMiddleware(activeEnv));

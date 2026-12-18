@@ -8,7 +8,7 @@ import {
   verifyDatabaseConnectivity
 } from '../../src/config/database.js';
 import { validateEnv } from '../../src/config/env.js';
-import { runMigrationsUp } from '../../src/config/migrator.js';
+import { loadMigrationFiles, runMigrationsUp } from '../../src/config/migrator.js';
 import {
   createEmbeddedPreviewPgPool,
   seedPreviewCatalogIfEmpty
@@ -42,7 +42,7 @@ describe('Embedded Preview PostgreSQL Adapter & Error Logging', () => {
     expect(getDatabasePool(TEST_ENV)).toBe(previewPool);
 
     const migrationResult = await runMigrationsUp(previewPool);
-    expect(migrationResult.appliedCount).toBe(7);
+    expect(migrationResult.appliedCount).toBe(loadMigrationFiles().length);
 
     const firstSeed = await seedPreviewCatalogIfEmpty(previewPool);
     expect(firstSeed.seeded).toBe(true);

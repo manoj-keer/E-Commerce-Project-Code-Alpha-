@@ -13,8 +13,8 @@ import {
   verifyMigrationChecksums
 } from '../../src/config/migrator.js';
 import { runMigrationCli } from '../../src/utils/migrate-cli.js';
-import { fromIntegerCents, toIntegerCents } from '../../src/models/base.model.js';
 import { executeOrderCreationTransaction } from '../../src/models/order-transaction.model.js';
+import { fromIntegerCents, toIntegerCents } from '../../src/models/base.model.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,8 +73,7 @@ describe('SQL Migration System & Tracking Engine (migrator.js)', () => {
     const result = await runMigrationsUp(mockPool);
 
     expect(result.appliedCount).toBe(diskMigrations.length);
-    expect(result.currentVersion).toBe('007_idempotency_and_inventory_ledger');
-    expect(executedQueries.some((q) => q.sql.includes('pg_advisory_lock'))).toBe(true);
+    expect(result.currentVersion).toBe(diskMigrations[diskMigrations.length - 1].version);    expect(executedQueries.some((q) => q.sql.includes('pg_advisory_lock'))).toBe(true);
     expect(executedQueries.some((q) => q.sql === 'BEGIN')).toBe(true);
     expect(
       executedQueries.some((q) => q.sql.includes('INSERT INTO schema_migrations'))
@@ -115,8 +114,7 @@ describe('SQL Migration System & Tracking Engine (migrator.js)', () => {
 
     const upResult = await runMigrationsUp(mockPool);
     expect(upResult.appliedCount).toBe(0);
-    expect(upResult.currentVersion).toBe('007_idempotency_and_inventory_ledger');
-  });
+    expect(upResult.currentVersion).toBe(diskMigrations[diskMigrations.length - 1].version);  });
 
   it('blocks production rollback by default and allows rollback in non-production environments', async () => {
     const mockPool = { connect: vi.fn() };
@@ -154,7 +152,7 @@ describe('SQL Migration System & Tracking Engine (migrator.js)', () => {
   });
 });
 
-describe('Transactional Order Creation Foundation (order-transaction.model.js)', () => {
+describe('Shared Money Formatting Utilities (base.model.js)', () => {
   it('converts decimal currency amounts to integer cents and back without floating-point drift', () => {
     expect(toIntegerCents('19.99')).toBe(1999);
     expect(toIntegerCents(0.1 + 0.2)).toBe(30);
@@ -413,5 +411,4 @@ describe('Transactional Order Creation Foundation (order-transaction.model.js)',
     } finally {
       process.exitCode = previousExitCode;
     }
-  });
-});
+  });});

@@ -69,7 +69,7 @@ Implemented all four authenticated customer endpoints under `/api`:
 - **Existing Schema Verified (`database/migrations/001_initial_schema.up.sql`):**
   - `addresses` table already defines all required columns, `fk_addresses_user` (`ON DELETE CASCADE`), `CHECK` constraints, `set_addresses_updated_at` trigger, `idx_addresses_user_id`, and the partial unique index `idx_addresses_single_default_per_user ON addresses (user_id) WHERE is_default = TRUE`.
   - `orders` table already defines `shipping_address_id REFERENCES addresses(id) ON DELETE SET NULL` and `shipping_address_snapshot JSONB NOT NULL` with snapshot key `CHECK` constraints.
-- **Migration Application Command (for fresh databases):** `npm run db:migrate` (status check via `npm run db:status`).
+- **Migration Application Command (for fresh databases):** `npm run migrate:up` (status check via `npm run migrate:status`).
 
 ---
 
@@ -114,5 +114,5 @@ From `/COMPREHENSIVE_ENGINEERING_AUDIT.md`, `P1-01` and `P1-02` are now resolved
 
 ## 8. Issues Requiring Human Configuration
 
-- **PostgreSQL / Neon Connection (`DATABASE_URL` & `TEST_DATABASE_URL`):** Provision a Neon PostgreSQL database and set `DATABASE_URL` (and `TEST_DATABASE_URL` to execute the 2 skipped live-DB schema tests), then run `npm run db:migrate` and `npm run db:seed`.
+- **PostgreSQL / Neon Connection (`DATABASE_URL` & `TEST_DATABASE_URL`):** Provision a PostgreSQL database (e.g. Neon) and set `DATABASE_URL` (and `TEST_DATABASE_URL` to execute the 2 live-DB schema tests), then run `npm run migrate:up` and `npm run db:seed`. For fully local development without Neon, `node scripts/dev-db.mjs` starts an embedded PostgreSQL on port 5433 (`codealpha_test` / `codealpha_dev`).
 - **Production Environment Secrets:** Configure `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `COOKIE_SECRET` (each `>= 32` chars), and `FRONTEND_URL` in deployment secrets before production rollout.

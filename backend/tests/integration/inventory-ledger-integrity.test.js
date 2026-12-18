@@ -4,6 +4,7 @@ import { createApp } from '../../src/app.js';
 import { setDatabasePool, verifyDatabaseConnectivity } from '../../src/config/database.js';
 import {
   getMigrationStatus,
+  loadMigrationFiles,
   rollbackLatestMigration,
   runMigrationsUp
 } from '../../src/config/migrator.js';
@@ -664,23 +665,39 @@ describe('Prompt 24 — Real PostgreSQL Data Integrity, Inventory Ledger & User-
     //    and roll back cleanly when no conflicting data exists.
     const isolatedPool = await createEmbeddedPreviewPgPool({ inMemory: true });
     try {
+      const migrationVersions = loadMigrationFiles().map((m) => m.version);
+      const latestVersion = migrationVersions[migrationVersions.length - 1];
+      const mig007 = '007_idempotency_and_inventory_ledger';
+      const mig006 = '006_admin_audit_and_analytics';
+      expect(migrationVersions).toContain(mig007);
+
       const upRes = await runMigrationsUp(isolatedPool);
-      expect(upRes.currentVersion).toBe('007_idempotency_and_inventory_ledger');
+      expect(upRes.currentVersion).toBe(latestVersion);
 
       const statusAfterUp = await getMigrationStatus(isolatedPool);
-      expect(statusAfterUp.appliedCount).toBe(7);
+      expect(statusAfterUp.appliedCount).toBe(migrationVersions.length);
       expect(statusAfterUp.pendingCount).toBe(0);
+
+      // Step aside any migrations newer than 007 (e.g. 008 trigram) so the
+      // 007-specific rollback safety checks below target 007 itself.
+      while ((await getMigrationStatus(isolatedPool)).currentVersion !== mig007) {
+        await rollbackLatestMigration(isolatedPool, { nodeEnv: 'development' });
+      }
 
       // Rollback cleanly when empty -> returns to 006
       const rollbackRes = await rollbackLatestMigration(isolatedPool, {
         nodeEnv: 'development'
       });
-      expect(rollbackRes.rolledBackVersion).toBe('007_idempotency_and_inventory_ledger');
-      expect(rollbackRes.currentVersion).toBe('006_admin_audit_and_analytics');
+      expect(rollbackRes.rolledBackVersion).toBe(mig007);
+      expect(rollbackRes.currentVersion).toBe(mig006);
 
-      // Re-apply 007
+      // Re-apply 007 (and anything after it), then step aside again so the
+      // cross-user guard rollback below targets 007's down migration.
       const reupRes = await runMigrationsUp(isolatedPool);
-      expect(reupRes.currentVersion).toBe('007_idempotency_and_inventory_ledger');
+      expect(reupRes.currentVersion).toBe(latestVersion);
+      while ((await getMigrationStatus(isolatedPool)).currentVersion !== mig007) {
+        await rollbackLatestMigration(isolatedPool, { nodeEnv: 'development' });
+      }
 
       // Confirm DB unique constraint enforces per-user uniqueness (23505 for same user, allowed for different user)
       const u1 = await isolatedPool.query(

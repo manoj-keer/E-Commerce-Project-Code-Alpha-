@@ -38,6 +38,9 @@ describe('Express Backend Foundation & Integration Suite (app.js)', () => {
       expect(response.headers['x-powered-by']).toBeUndefined();
       expect(response.headers['x-content-type-options']).toBe('nosniff');
       expect(response.headers['content-security-policy']).toBeDefined();
+      expect(response.headers['content-security-policy']).toContain(
+        "connect-src 'self' https://store.codealpha.dev http://localhost:3000"
+      );
       expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
       expect(response.headers['x-ratelimit-limit']).toBe('50');
       expect(response.headers['x-ratelimit-remaining']).toBeDefined();

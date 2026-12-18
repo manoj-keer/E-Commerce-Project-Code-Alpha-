@@ -18,6 +18,9 @@ coverage/
 backend/coverage/
 .vitest/
 
+# Local development PostgreSQL data (scripts/dev-db.mjs)
+.pgdata/
+
 # Logs & runtime data
 logs/
 *.log

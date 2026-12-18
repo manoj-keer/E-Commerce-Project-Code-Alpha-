@@ -37,9 +37,20 @@ export function parseAllowedOrigins(frontendUrlConfig) {
  * base-uri 'self'. Cross-origin resource policy is set to 'cross-origin' so the
  * decoupled Vercel frontend can consume API responses from Render.
  *
+ * @param {{ FRONTEND_URL?: string }} [env] - Validated environment (used to widen
+ *   `connect-src` with the configured frontend origin(s) for split-origin deployments)
  * @returns {import('express').RequestHandler}
  */
-export function createHelmetMiddleware() {
+export function createHelmetMiddleware(env) {
+  const connectSrc = ["'self'"];
+  if (env?.FRONTEND_URL) {
+    for (const origin of parseAllowedOrigins(env.FRONTEND_URL)) {
+      if (origin && !connectSrc.includes(origin)) {
+        connectSrc.push(origin);
+      }
+    }
+  }
+
   return helmet({
     contentSecurityPolicy: {
       useDefaults: true,
@@ -49,7 +60,7 @@ export function createHelmetMiddleware() {
         styleSrc: ["'self'", 'https://fonts.googleapis.com'],
         fontSrc: ["'self'", 'https://fonts.gstatic.com'],
         imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
-        connectSrc: ["'self'"],
+        connectSrc,
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'self'"]

@@ -182,6 +182,11 @@ describe.runIf(HAS_LIVE_TEST_DATABASE)(
 
     it('3, 4, 5, 6, 7, 8, 9, 10, 11, 12. enforces live PostgreSQL constraints inside a rolled-back test transaction', async () => {
       const client = await pool.connect();
+        const expectRejected = async (queryFn) => {
+          await client.query('SAVEPOINT sp_expect_fail');
+          await expect(queryFn()).rejects.toThrow();
+          await client.query('ROLLBACK TO SAVEPOINT sp_expect_fail');
+        };
       try {
         await client.query('BEGIN');
 
@@ -194,12 +199,12 @@ describe.runIf(HAS_LIVE_TEST_DATABASE)(
         const userId = userRes.rows[0].id;
 
         // 3. Unique email constraint
-        await expect(
+        await expectRejected(() =>
           client.query(
             `INSERT INTO users (full_name, email, password_hash)
              VALUES ('Duplicate Grace', 'grace@codealpha.test', '$argon2id$v=19$m=65536,t=3,p=4$validhash1234567890')`
           )
-        ).rejects.toThrow();
+        );
 
         // Insert valid category and product
         const catRes = await client.query(
@@ -216,63 +221,63 @@ describe.runIf(HAS_LIVE_TEST_DATABASE)(
         const productId = prodRes.rows[0].id;
 
         // 4. Unique SKU constraint
-        await expect(
+        await expectRejected(() =>
           client.query(
             `INSERT INTO products (category_id, name, slug, description, sku, price, stock_quantity)
              VALUES ($1, 'Chronograph Model B', 'chronograph-model-b', 'Precision watch', 'SKU-CHRONO-A', 299.99, 5)`,
             [categoryId]
           )
-        ).rejects.toThrow();
+        );
 
         // 5. Foreign key constraint (invalid category_id)
-        await expect(
+        await expectRejected(() =>
           client.query(
             `INSERT INTO products (category_id, name, slug, description, sku, price, stock_quantity)
              VALUES ('00000000-0000-4000-8000-000000000000', 'Invalid Cat Product', 'invalid-cat-prod', 'Desc', 'SKU-INV-01', 50.00, 1)`
           )
-        ).rejects.toThrow();
+        );
 
         // 6. Stock cannot become negative
-        await expect(
+        await expectRejected(() =>
           client.query(`UPDATE products SET stock_quantity = -1 WHERE id = $1`, [productId])
-        ).rejects.toThrow();
+        );
 
         // 7. Product prices are validated (price <= 0 rejected)
-        await expect(
+        await expectRejected(() =>
           client.query(`UPDATE products SET price = 0 WHERE id = $1`, [productId])
-        ).rejects.toThrow();
+        );
 
         // 8. Rating range 1..5 is enforced
-        await expect(
+        await expectRejected(() =>
           client.query(
             `INSERT INTO reviews (user_id, product_id, rating) VALUES ($1, $2, 6)`,
             [userId, productId]
           )
-        ).rejects.toThrow();
+        );
 
         // 9. Duplicate cart products are prevented
         await client.query(
           `INSERT INTO cart_items (user_id, product_id, quantity) VALUES ($1, $2, 1)`,
           [userId, productId]
         );
-        await expect(
+        await expectRejected(() =>
           client.query(
             `INSERT INTO cart_items (user_id, product_id, quantity) VALUES ($1, $2, 2)`,
             [userId, productId]
           )
-        ).rejects.toThrow();
+        );
 
         // 10. Duplicate wishlist entries are prevented
         await client.query(
           `INSERT INTO wishlist_items (user_id, product_id) VALUES ($1, $2)`,
           [userId, productId]
         );
-        await expect(
+        await expectRejected(() =>
           client.query(
             `INSERT INTO wishlist_items (user_id, product_id) VALUES ($1, $2)`,
             [userId, productId]
           )
-        ).rejects.toThrow();
+        );
 
         // 11. Order history preserves product snapshots when original product later changes
         const orderRes = await client.query(

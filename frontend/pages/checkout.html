@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Review your order items, choose a saved delivery address, verify live server pricing, and place a Cash on Delivery order on the CodeAlpha E-Commerce Platform."
+    />
+    <title>Checkout — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="checkout">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Secure Checkout</span>
+        <span>Cash on Delivery · Server-Verified Pricing &amp; Stock</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container checkout-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <a href="/pages/cart.html">Shopping Cart</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">Checkout</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Secure Checkout</span>
+          <h1 id="checkout-page-heading" class="section-title">Checkout</h1>
+          <p id="checkout-page-subtitle" class="section-desc" aria-live="polite">
+            Loading your cart, saved addresses, and live server pricing...
+          </p>
+        </div>
+
+        <div class="page-header-actions">
+          <a href="/pages/cart.html" class="btn-secondary btn-sm">
+            Back to Cart
+          </a>
+          <a href="/pages/products.html" class="btn-secondary btn-sm">
+            Continue Shopping
+          </a>
+        </div>
+      </div>
+
+      <div
+        id="checkout-notices-region"
+        class="cart-notices-stack hidden"
+        role="status"
+        aria-live="polite"
+      ></div>
+
+      <div id="checkout-state-mount" class="hidden" aria-live="polite"></div>
+
+      <div id="checkout-workspace" class="checkout-layout">
+        <div class="checkout-main-column">
+          <section
+            class="checkout-section"
+            aria-labelledby="checkout-address-heading"
+          >
+            <div class="checkout-section-header">
+              <h2 id="checkout-address-heading" class="checkout-section-title">
+                Delivery Address
+              </h2>
+              <button
+                type="button"
+                id="checkout-add-address-btn"
+                class="btn-secondary btn-sm"
+              >
+                Add New Address
+              </button>
+            </div>
+            <p class="section-desc">
+              Choose one of your saved addresses. You can only check out to an
+              address saved on your own account.
+            </p>
+            <div
+              id="checkout-addresses-container"
+              class="checkout-addresses-list"
+              role="radiogroup"
+              aria-label="Saved delivery addresses"
+            ></div>
+            <div
+              id="checkout-address-form-container"
+              class="hidden"
+              aria-live="polite"
+            ></div>
+          </section>
+
+          <section
+            class="checkout-section"
+            aria-labelledby="checkout-items-heading"
+          >
+            <h2 id="checkout-items-heading" class="checkout-section-title">
+              Order Items
+            </h2>
+            <div
+              id="checkout-items-container"
+              class="checkout-items-list"
+              aria-live="polite"
+            ></div>
+          </section>
+        </div>
+
+        <aside
+          id="checkout-summary-container"
+          class="cart-summary-card checkout-summary-card"
+          aria-label="Order Summary"
+        ></aside>
+      </div>
+
+      <div
+        id="checkout-recovery-container"
+        class="hidden"
+        aria-live="polite"
+      ></div>
+
+      <div
+        id="checkout-confirmation-container"
+        class="hidden"
+        aria-live="polite"
+      ></div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

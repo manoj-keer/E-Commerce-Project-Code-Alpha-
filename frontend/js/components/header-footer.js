@@ -280,7 +280,7 @@ export function openAuthModal(promptNote = '') {
  * and hydrates authentication, category navigation, and cart/wishlist indicators.
  *
  * @param {object} [options={}]
- * @param {'home' | 'catalog' | 'product-detail' | 'cart' | 'wishlist'} [options.activePage='home']
+ * @param {'home' | 'catalog' | 'product-detail' | 'cart' | 'checkout' | 'orders' | 'order-details' | 'wishlist'} [options.activePage='home']
  * @param {string} [options.activeCategorySlug='']
  * @param {string} [options.initialSearchQuery='']
  * @param {boolean} [options.skipCountSync=false]
@@ -438,7 +438,8 @@ export async function initSharedLayout(options = {}) {
         href: '/pages/cart.html',
         id: 'header-cart-link',
         'aria-label': 'Shopping cart items',
-        'aria-current': activePage === 'cart' ? 'page' : null
+        'aria-current':
+          activePage === 'cart' || activePage === 'checkout' ? 'page' : null
       },
       children: [
         createElement('span', {
@@ -446,6 +447,25 @@ export async function initSharedLayout(options = {}) {
           text: 'Cart'
         }),
         cartBadge
+      ]
+    });
+
+    const ordersLink = createElement('a', {
+      className: 'action-pill-btn',
+      attrs: {
+        href: '/pages/orders.html',
+        id: 'header-orders-link',
+        'aria-label': 'Order history',
+        'aria-current':
+          activePage === 'orders' || activePage === 'order-details'
+            ? 'page'
+            : null
+      },
+      children: [
+        createElement('span', {
+          className: 'action-label-text',
+          text: 'Orders'
+        })
       ]
     });
 
@@ -540,7 +560,27 @@ export async function initSharedLayout(options = {}) {
               text: 'Shopping Cart',
               attrs: {
                 href: '/pages/cart.html',
-                'aria-current': activePage === 'cart' ? 'page' : null
+                'aria-current':
+                  activePage === 'cart' || activePage === 'checkout'
+                    ? 'page'
+                    : null
+              }
+            }),
+            createElement('a', {
+              text: 'Checkout',
+              attrs: {
+                href: '/pages/checkout.html',
+                'aria-current': activePage === 'checkout' ? 'page' : null
+              }
+            }),
+            createElement('a', {
+              text: 'Order History',
+              attrs: {
+                href: '/pages/orders.html',
+                'aria-current':
+                  activePage === 'orders' || activePage === 'order-details'
+                    ? 'page'
+                    : null
               }
             }),
             createElement('a', {
@@ -570,7 +610,14 @@ export async function initSharedLayout(options = {}) {
 
     const headerActions = createElement('div', {
       className: 'header-actions',
-      children: [searchForm, wishlistLink, cartLink, accountBtn, mobileToggleBtn]
+      children: [
+        searchForm,
+        wishlistLink,
+        cartLink,
+        ordersLink,
+        accountBtn,
+        mobileToggleBtn
+      ]
     });
 
     const headerMain = createElement('div', {
@@ -691,6 +738,22 @@ export async function initSharedLayout(options = {}) {
                     createElement('a', {
                       text: 'Shopping Cart',
                       attrs: { href: '/pages/cart.html' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Checkout',
+                      attrs: { href: '/pages/checkout.html' }
+                    })
+                  ]
+                }),
+                createElement('li', {
+                  children: [
+                    createElement('a', {
+                      text: 'Order History',
+                      attrs: { href: '/pages/orders.html' }
                     })
                   ]
                 }),

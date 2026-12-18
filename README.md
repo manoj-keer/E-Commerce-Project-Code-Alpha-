@@ -24,7 +24,7 @@ A production-oriented Full-Stack E-Commerce Platform built using a **Modular Mon
 ecommerce-store/
 ├── frontend/
 │   ├── index.html              # Storefront entry point & architecture status console
-│   ├── pages/                  # Customer-facing HTML pages (catalog, product, cart, checkout)
+│   ├── pages/                  # Customer-facing HTML pages (catalog, product, cart, wishlist, checkout, orders)
 │   ├── admin/                  # Admin dashboard views
 │   ├── css/                    # Modular CSS stylesheets
 │   ├── js/                     # Vanilla ES6+ modules (API client, state, UI controllers)
@@ -111,6 +111,12 @@ npm run test:watch
 
 # Run test coverage report
 npm run test:coverage
+
+# Syntax-check backend & frontend entry modules (lint)
+npm run lint
+
+# Build verification gate (syntax-checks server & storefront modules)
+npm run build
 ```
 
 ---

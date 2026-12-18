@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="View full order details, purchase-time item prices, delivery address snapshot, and the official order status timeline on the CodeAlpha E-Commerce Platform."
+    />
+    <title>Order Details — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="order-details">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Order Details</span>
+        <span>Purchase-Time Records · Server-Verified Status</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container order-details-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <a href="/pages/orders.html">Order History</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">Order Details</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Your Account</span>
+          <h1 id="order-details-page-heading" class="section-title">
+            Order Details
+          </h1>
+          <p
+            id="order-details-page-subtitle"
+            class="section-desc"
+            aria-live="polite"
+          >
+            Loading order details...
+          </p>
+        </div>
+
+        <div class="page-header-actions">
+          <a href="/pages/orders.html" class="btn-secondary btn-sm">
+            Order History
+          </a>
+          <a href="/pages/products.html" class="btn-secondary btn-sm">
+            Continue Shopping
+          </a>
+        </div>
+      </div>
+
+      <div
+        id="order-details-state-mount"
+        class="hidden"
+        aria-live="polite"
+      ></div>
+
+      <div id="order-details-workspace" class="order-detail-layout">
+        <div class="order-detail-main">
+          <section
+            class="order-detail-card"
+            aria-labelledby="order-detail-identification-heading"
+          >
+            <h2 id="order-detail-identification-heading" class="sr-only">
+              Order Identification
+            </h2>
+            <div id="order-details-header-container"></div>
+
+            <h3 class="order-detail-section-title">Items Purchased</h3>
+            <div
+              id="order-details-items-container"
+              class="checkout-items-list"
+              aria-live="polite"
+            ></div>
+          </section>
+
+          <section
+            class="order-detail-card"
+            aria-labelledby="order-detail-timeline-heading"
+          >
+            <div id="order-details-timeline-container"></div>
+          </section>
+        </div>
+
+        <aside class="order-detail-side" aria-label="Order summary">
+          <div
+            id="order-details-totals-container"
+            class="cart-summary-card"
+            aria-label="Order Total"
+          ></div>
+          <div
+            id="order-details-address-container"
+            class="order-detail-card"
+          ></div>
+        </aside>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

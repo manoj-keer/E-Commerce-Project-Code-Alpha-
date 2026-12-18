@@ -68,3 +68,32 @@ Every order placement executes inside a single PostgreSQL transaction (`BEGIN ..
 - **Exactly-Once Inventory Restoration**:
   - Cancellation locks the order row (`SELECT * FROM orders WHERE id = $1 AND user_id = $2 FOR UPDATE`), verifies `inventory_restored_at IS NULL`, locks the associated `products` rows in ascending UUID order (`FOR UPDATE`), adds each `order_items.quantity` back to `products.stock_quantity`, and sets `orders.inventory_restored_at = NOW()` alongside `order_status = 'CANCELLED'`.
   - Any subsequent or concurrent cancellation request sees `order_status = 'CANCELLED'` / `inventory_restored_at IS NOT NULL` and is rejected with `409 ORDER_ALREADY_CANCELLED`, guaranteeing inventory is never restored twice.
+
+---
+
+## 5. Frontend Checkout Experience (`/pages/checkout.html` — PROMPT 14)
+
+The Vanilla JS checkout controller (`frontend/js/pages/checkout.page.js`) integrates this subsystem end-to-end:
+
+| Concern | Implementation |
+|---|---|
+| **Address API** | `frontend/js/services/address.service.js` — `GET/POST/PATCH/DELETE /api/addresses` with a strict payload allow-list (never sends `userId`; blank `addressLine2` normalized to `null`). |
+| **Validation gate** | `frontend/js/services/checkout.service.js` → `POST /api/checkout/validate` before placement; renders `issues`, `items`, and `summary` from the response and disables **Place Order** until `checkoutReady` is true. |
+| **Placement** | `POST /api/checkout` with `{ addressId, paymentMethod: 'COD', idempotencyKey }`; the key is also sent as `X-Idempotency-Key`. No client-side prices, totals, stock, or `userId` are ever transmitted. |
+| **Idempotency UX** | One key per checkout attempt fingerprint (address + payment method + validated items + server total). The key is reused for retries of the same unresolved attempt and regenerated only after confirmed creation or a materially different attempt. A synchronous in-flight guard plus a disabled button prevent double submission. |
+| **Unknown outcomes** | Network failures, timeouts, and aborts (`status 0`, `AbortError`) never claim failure: an "Order Status Is Unknown" panel offers `Check Order Status` (`GET /api/orders`, then `GET /api/orders/:orderId`) before any retry. The cart is never cleared client-side. |
+| **Confirmation** | Rendered strictly from the created order: order number/ID, status, `paymentMethod · paymentStatus`, total payable, shipping address snapshot, item snapshots, and links to order history (`/pages/orders.html`) and continue shopping. |
+| **Tests** | `backend/tests/unit/frontend-checkout.test.js` — 25 scenarios covering page rendering, address loading/selection/form validation/empty state, invalid-address rejection, checkout validation blocking on price/stock changes, COD placement request contract, duplicate-submission prevention, idempotent retry key reuse, unknown-outcome recovery via order history, confirmation rendering, guest/401 handling, CSRF integration, and XSS-safe rendering. |
+
+---
+
+## 6. Frontend Order History, Details & Cancellation (PROMPT 15)
+
+| Concern | Implementation |
+|---|---|
+| **History page** | `/pages/orders.html` (`frontend/js/pages/orders.page.js`) renders paginated `GET /api/orders` cards (order number, date, order/payment status badges, server total, item count, payment method, View Details link) with loading skeletons, empty ("No Orders Yet" vs. "No Matching Orders" + Clear Filters), API-error + retry, and guest/401 gates. |
+| **Filters & pagination** | The backend `orderListQuerySchema` supports `page`, `limit` (1–50), `orderStatus`, and `paymentStatus`; the page forwards only provided values via `fetchCustomerOrders` and reuses the shared `renderPagination` component against the returned `{ page, totalPages, totalItems, hasNextPage, hasPrevPage }` metadata. |
+| **Details page** | `/pages/order-details.html?orderId=<uuid>` (`frontend/js/pages/order-details.page.js`) renders `GET /api/orders/:orderId`: identification, purchase-time item snapshots (historical `unitPrice`/`lineTotal`/`imageUrlSnapshot` — never current catalog prices), server-recorded totals, immutable `shippingAddressSnapshot`, and the real `statusHistory` timeline. Missing/malformed `orderId` values are rejected locally without an API call; `404` (including foreign orders — backend scopes by `user_id`) renders an "Order Not Found" panel. |
+| **Cancellation** | `cancelCustomerOrder` → `POST /api/orders/:orderId/cancel` with CSRF and a bounded `reason` body only. The action renders solely for `PENDING`/`CONFIRMED` orders, always behind `openConfirmDialog`, guarded by a synchronous in-flight flag (one dialog, one POST). Success renders the backend-returned order (new `CANCELLED` status, cancellation reason, appended timeline entry); any rejection is surfaced as a toast followed by a silent re-fetch of the true order state. No refund language is ever shown. |
+| **Navigation** | Header Orders pill (active for `orders`/`order-details`), mobile drawer and footer links, checkout confirmation/recovery links, and breadcrumb/back links all target the now-existing routes. |
+| **Tests** | `backend/tests/unit/frontend-orders.test.js` — 25 scenarios: static assets & enum-accurate filter options, service request contracts (filters, CSRF, reason clamping, no userId), history rendering, empty states, filter apply/clear, error retry, pagination paging, guest/401 gates, detail rendering with historical prices/snapshot/timeline, missing/invalid/404 orderId, eligible cancellation end-to-end, duplicate-submission prevention, ineligible orders, backend rejection recovery, and XSS-safe rendering. Cross-user access (`404` on view and cancel) is covered by `backend/tests/integration/checkout-orders.test.js` scenario 19. |

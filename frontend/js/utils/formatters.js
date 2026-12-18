@@ -26,6 +26,27 @@ export function formatCurrency(amount) {
 }
 
 /**
+ * Formats an ISO-8601 timestamp (order dates, status history) for display.
+ * Strictly formats the backend-provided value; returns an em dash for
+ * missing or unparseable timestamps.
+ *
+ * @param {string | null | undefined} isoValue
+ * @returns {string}
+ */
+export function formatDateTime(isoValue) {
+  if (!isoValue) return '—';
+  const date = new Date(isoValue);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString(FRONTEND_CONFIG.locale || 'en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
+
+/**
  * Determines whether a product has a valid `compareAtPrice` strictly greater than `price`.
  *
  * @param {string | number} price

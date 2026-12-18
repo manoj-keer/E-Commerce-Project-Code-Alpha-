@@ -160,6 +160,7 @@ export async function ensureCsrfToken(fetchImpl = fetch) {
  * @param {Record<string, string>} [options.headers]
  * @param {boolean} [options.retryOnExpiredSession=true]
  * @param {typeof fetch} [options.fetchImpl=fetch]
+ * @param {AbortSignal} [options.signal] - optional caller cancellation/timeout signal
  */
 export async function apiRequest(path, options = {}) {
   enforceZeroBrowserTokenStorage();
@@ -192,7 +193,8 @@ export async function apiRequest(path, options = {}) {
       method,
       headers,
       credentials: 'include',
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      ...(options.signal ? { signal: options.signal } : {})
     });
   } catch (err) {
     throw new ApiClientError(

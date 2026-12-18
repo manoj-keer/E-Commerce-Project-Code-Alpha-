@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Review your order history, track order and payment statuses, and manage eligible Cash on Delivery cancellations on the CodeAlpha E-Commerce Platform."
+    />
+    <title>Order History — CodeAlpha E-Commerce Platform</title>
+    <link rel="stylesheet" href="/css/styles.css" />
+  </head>
+  <body data-page="orders">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div class="utility-bar" role="region" aria-label="Store announcements">
+      <div class="container utility-bar-inner">
+        <span>CodeAlpha E-Commerce Platform · Customer Order History</span>
+        <span>Live Order Status · Secure Account-Scoped Records</span>
+      </div>
+    </div>
+
+    <header id="site-header" class="site-header"></header>
+
+    <main id="main-content" class="container orders-page-main">
+      <nav class="breadcrumb-nav" aria-label="Breadcrumb">
+        <a href="/">Home</a>
+        <span class="breadcrumb-sep" aria-hidden="true">/</span>
+        <span aria-current="page">Order History</span>
+      </nav>
+
+      <div class="page-header-bar">
+        <div>
+          <span class="section-eyebrow">Your Account</span>
+          <h1 id="orders-page-heading" class="section-title">Order History</h1>
+          <p id="orders-page-subtitle" class="section-desc" aria-live="polite">
+            Loading your order history...
+          </p>
+        </div>
+
+        <div class="page-header-actions">
+          <a href="/pages/products.html" class="btn-secondary btn-sm">
+            Continue Shopping
+          </a>
+          <a href="/pages/cart.html" class="btn-secondary btn-sm">
+            View Cart
+          </a>
+        </div>
+      </div>
+
+      <div id="orders-state-mount" class="hidden" aria-live="polite"></div>
+
+      <div id="orders-workspace" class="orders-workspace">
+        <section
+          class="orders-filter-bar"
+          aria-labelledby="orders-filter-heading"
+        >
+          <h2 id="orders-filter-heading" class="orders-filter-title">
+            Filter Orders
+          </h2>
+          <div class="orders-filter-controls">
+            <label class="orders-filter-field" for="orders-filter-status">
+              <span class="form-label">Order Status</span>
+              <select
+                id="orders-filter-status"
+                class="form-select"
+                aria-label="Filter by order status"
+              >
+                <option value="">All Statuses</option>
+                <option value="PENDING">Pending</option>
+                <option value="CONFIRMED">Confirmed</option>
+                <option value="PROCESSING">Processing</option>
+                <option value="SHIPPED">Shipped</option>
+                <option value="DELIVERED">Delivered</option>
+                <option value="CANCELLED">Cancelled</option>
+              </select>
+            </label>
+
+            <label class="orders-filter-field" for="orders-filter-payment">
+              <span class="form-label">Payment Status</span>
+              <select
+                id="orders-filter-payment"
+                class="form-select"
+                aria-label="Filter by payment status"
+              >
+                <option value="">All Payments</option>
+                <option value="PENDING">Payment Pending</option>
+                <option value="PAID">Paid</option>
+                <option value="FAILED">Failed</option>
+                <option value="REFUNDED">Refunded</option>
+              </select>
+            </label>
+
+            <button
+              type="button"
+              id="orders-filter-reset"
+              class="btn-secondary btn-sm"
+              disabled
+            >
+              Clear Filters
+            </button>
+          </div>
+        </section>
+
+        <section aria-labelledby="orders-list-heading">
+          <h2 id="orders-list-heading" class="sr-only">Your Orders</h2>
+          <div
+            id="orders-list-container"
+            class="orders-list"
+            aria-live="polite"
+          ></div>
+          <div
+            id="orders-pagination-container"
+            class="orders-pagination-container"
+          ></div>
+        </section>
+      </div>
+    </main>
+
+    <footer id="site-footer" class="site-footer"></footer>
+
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

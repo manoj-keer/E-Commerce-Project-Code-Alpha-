@@ -42,6 +42,7 @@ export function parseAllowedOrigins(frontendUrlConfig) {
  * @returns {import('express').RequestHandler}
  */
 export function createHelmetMiddleware(env) {
+  const isProduction = env?.NODE_ENV === 'production';
   const connectSrc = ["'self'"];
   if (env?.FRONTEND_URL) {
     for (const origin of parseAllowedOrigins(env.FRONTEND_URL)) {
@@ -51,21 +52,30 @@ export function createHelmetMiddleware(env) {
     }
   }
 
+  const directives = {
+    defaultSrc: ["'self'"],
+    scriptSrc: ["'self'"],
+    styleSrc: ["'self'", 'https://fonts.googleapis.com'],
+    fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+    imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
+    connectSrc,
+    objectSrc: ["'none'"],
+    baseUri: ["'self'"],
+    frameAncestors: isProduction
+      ? ["'self'"]
+      : ["'self'", 'https://aistudio.google.com', 'https://*.google.com', 'https://*.googleusercontent.com']
+  };
+
+  if (!isProduction) {
+    directives.upgradeInsecureRequests = null;
+  }
+
   return helmet({
     contentSecurityPolicy: {
       useDefaults: true,
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", 'https://fonts.googleapis.com'],
-        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
-        connectSrc,
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        frameAncestors: ["'self'"]
-      }
+      directives
     },
+    frameguard: isProduction ? { action: 'sameorigin' } : false,
     crossOriginResourcePolicy: { policy: 'cross-origin' },
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' }
   });

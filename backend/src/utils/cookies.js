@@ -26,6 +26,14 @@ export function resolveCookieSecurityPolicy(env) {
   const isProduction = env.NODE_ENV === 'production';
   const configuredSameSite = env.COOKIE_SAME_SITE;
 
+  if (configuredSameSite === 'none') {
+    return {
+      secure: true,
+      sameSite: 'none',
+      partitioned: true
+    };
+  }
+
   if (isProduction) {
     if (configuredSameSite === 'lax' || configuredSameSite === 'strict') {
       return {

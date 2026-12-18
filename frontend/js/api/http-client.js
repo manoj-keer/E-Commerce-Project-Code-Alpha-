@@ -226,6 +226,24 @@ export async function apiRequest(path, options = {}) {
     setCsrfToken(payload.data.csrfToken);
   }
 
+  // One-time CSRF token refresh retry if the cookie nonce / secret rotated (e.g. server restart)
+  if (
+    isMutation &&
+    response.status === 403 &&
+    options.retryOnCsrfFailure !== false &&
+    typeof payload?.message === 'string' &&
+    payload.message.toLowerCase().includes('csrf')
+  ) {
+    setCsrfToken(null);
+    const freshCsrf = await ensureCsrfToken(fetchImpl);
+    if (freshCsrf) {
+      return apiRequest(path, {
+        ...options,
+        retryOnCsrfFailure: false
+      });
+    }
+  }
+
   // One-time silent refresh retry on 401 for non-auth endpoints
   if (
     response.status === 401 &&

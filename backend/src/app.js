@@ -67,8 +67,13 @@ export function createApp(options = {}) {
   // Disable Express server fingerprint header
   app.disable('x-powered-by');
 
-  // Configure proxy trust for Render's reverse proxy / load balancer (1 hop)
-  app.set('trust proxy', activeEnv.NODE_ENV === 'production' ? 1 : false);
+  // Configure proxy trust for reverse proxy / HTTPS preview environments (1 hop)
+  app.set(
+    'trust proxy',
+    activeEnv.NODE_ENV === 'production' || Boolean(process.env.APP_URL?.startsWith('https://'))
+      ? 1
+      : false
+  );
 
   // 1. Request ID assignment & structured lifecycle logging (first in pipeline)
   app.use(requestIdMiddleware);

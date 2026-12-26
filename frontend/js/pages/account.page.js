@@ -145,6 +145,10 @@ export async function initAccountPage(options = {}) {
   const passwordSaveBtn = document.getElementById('account-password-save-btn');
   const nameInput = document.getElementById('account-full-name');
 
+  // Customers sign in exclusively with Google; there is no local password to change.
+  // The password endpoint remains backend-gated (PASSWORD_AUTH_ENABLED) and is not offered here.
+  passwordForm?.closest('section')?.classList.add('hidden');
+
   const layout = await initSharedLayout({ activePage: 'account' });
 
   let profileBusy = false;

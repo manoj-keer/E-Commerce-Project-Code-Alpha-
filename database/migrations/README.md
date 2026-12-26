@@ -9,7 +9,7 @@ Each migration consists of an UP script and a corresponding reversible DOWN scri
 - `<version>_<description>.up.sql` — Applies schema changes inside an atomic transaction.
 - `<version>_<description>.down.sql` — Reverses the schema changes in reverse dependency order.
 
-## Current Migrations (001–013)
+## Current Migrations (001–014)
 
 - `001_initial_schema` — All 11 core e-commerce tables (`users`, `categories`, `products`, `product_images`, `addresses`, `cart_items`, `coupons`, `orders`, `order_items`, `reviews`, `wishlist_items`), `safe_users_view`, `updated_at` triggers, performance indexes.
 - `002_auth_sessions` — Refresh-token session storage with rotation/reuse detection, expiry and revocation CHECK constraints.
@@ -24,6 +24,7 @@ Each migration consists of an UP script and a corresponding reversible DOWN scri
 - `011_rate_limit_store` — `rate_limit_counters` table (scope + sha256 key_hash, atomic window reset) for the shared multi-instance rate-limit store.
 - `012_audit_entity_types` — Extends `admin_audit_logs.target_entity_type` CHECK with `COUPON` and `REVIEW`.
 - `013_auth_password_changed_reason` — Adds `PASSWORD_CHANGED` to `auth_sessions.revocation_reason` CHECK (password change revokes other sessions).
+- `014_google_oauth_identity` — Adds `users.google_sub` (unique, Google OAuth subject), makes `password_hash` nullable for Google-only accounts, and requires every account to have a sign-in method. Down migration refuses to run while Google-only accounts exist.
 
 Every migration has a matching `.down.sql`. Applied state is tracked in `schema_migrations` with SHA-256 checksums.
 

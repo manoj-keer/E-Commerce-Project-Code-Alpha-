@@ -1,5 +1,27 @@
 # CodeAlpha E-Commerce Platform — Authentication & Identity Architecture
 
+## 0. Google-Only Customer Sign-In (current model)
+
+Customers and administrators sign in **exclusively with Google** using the OAuth 2.0 Authorization Code Flow with PKCE (S256), implemented server-side with `google-auth-library`.
+
+| Step | Endpoint / component | Security controls |
+|------|----------------------|-------------------|
+| 1. Start | `GET /api/auth/google/start` | Generates random `state`, `nonce`, and PKCE `code_verifier`; `code_challenge = BASE64URL(SHA256(verifier))`; stores them in the signed, HttpOnly, SameSite=Lax cookie `ca_google_oauth` (10 min, single use); `Cache-Control: no-store`. |
+| 2. Consent | Google authorization endpoint | Requests `openid email profile`. The Client Secret is never sent to the browser. |
+| 3. Callback | `GET /api/auth/google/callback` (alias `GET /auth/callback`) | Clears the state cookie; compares `state` in constant time; rejects missing/tampered cookies; rate-limited. |
+| 4. Exchange | `OAuth2Client.getToken` (server-side) | Sends `code`, `code_verifier`, and `redirect_uri`. Logs only Google's error code, never the code, verifier, token, or secret. |
+| 5. Verify ID token | `OAuth2Client.verifyIdToken` + claim checks | Signature via Google JWKS, `aud` = client ID, `iss` ∈ {`accounts.google.com`, `https://accounts.google.com`}, expiry, `nonce` equals server-side nonce, `email_verified === true`. |
+| 6. Account | `signInWithGoogle` | Lookup by `google_sub`. First-time user → Google-only CUSTOMER (`password_hash` NULL). Email already used by another account → **rejected** (`ACCOUNT_LINK_REQUIRED`), never auto-linked. Concurrent duplicate creation → re-read by `google_sub`. Inactive accounts → `ACCOUNT_INACTIVE`. |
+| 7. Session | Existing session layer | Same HttpOnly `ca_access_token` / `ca_refresh_token` cookies, CSRF token, refresh rotation, and logout as before. |
+
+Admins are never created by sign-in. An administrator must be linked by setting `users.google_sub` (and `role = 'ADMIN'`) through a trusted database operation; RBAC is enforced server-side on every `/api/admin/*` request.
+
+Email/password endpoints (`/api/auth/register`, `/api/auth/login`, `/api/auth/password`) return `403 PASSWORD_AUTH_DISABLED` unless `PASSWORD_AUTH_ENABLED=true`, which is intended only for legacy or test environments. The default is `false`, and `render.yaml` pins it to `false`.
+
+Required environment variables (secrets are never committed): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`. All three are required in production. The redirect URI path must be `/api/auth/google/callback` or `/auth/callback`, and must be HTTPS (HTTP is allowed only for localhost). The client secret must not contain whitespace, quotes, or line breaks.
+
+See `GOOGLE_OAUTH_FIX_AND_VERIFICATION_REPORT.md` for the verification record and the Google Cloud Console setup.
+
 ## 1. Authentication Flow Overview
 
 The authentication subsystem uses **Argon2id** password hashing, short-lived **JWT access tokens** (`15m`), stateful **256-bit opaque refresh tokens** (`7d`) stored as SHA-256 hashes in PostgreSQL (`auth_sessions`), **HttpOnly cookies**, and **HMAC-bound CSRF protection**.

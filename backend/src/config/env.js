@@ -55,6 +55,82 @@ function isValidPostgresUrl(rawUrl) {
   }
 }
 
+/** Google redirect paths the API serves (see routes/auth.routes.js and app.js). */
+export const GOOGLE_REDIRECT_ALLOWED_PATHS = Object.freeze([
+  '/api/auth/google/callback',
+  '/auth/callback'
+]);
+
+/**
+ * Validates Google OAuth settings. Error messages never echo secret values.
+ * - All three settings must be configured together (or all omitted outside production).
+ * - Client IDs must be OAuth Web client IDs (`*.apps.googleusercontent.com`).
+ * - Client secrets must not contain whitespace, quotes, or control characters
+ *   (a common cause of Google's `invalid_client` on copy-pasted values).
+ * - Redirect URIs must be HTTPS (HTTP allowed only for localhost) and point at a served callback path.
+ */
+function validateGoogleOAuthEnv(env, ctx) {
+  const settings = {
+    GOOGLE_CLIENT_ID: env.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: env.GOOGLE_CLIENT_SECRET,
+    GOOGLE_REDIRECT_URI: env.GOOGLE_REDIRECT_URI
+  };
+  const configured = Object.entries(settings).filter(([, v]) => Boolean(v));
+  const addIssue = (path, message) =>
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+
+  if (configured.length === 0) {
+    if (env.NODE_ENV === 'production') {
+      for (const key of Object.keys(settings)) {
+        addIssue(key, `${key} is required in production for Google Sign-In`);
+      }
+    }
+    return;
+  }
+
+  if (configured.length < 3) {
+    for (const [key, value] of Object.entries(settings)) {
+      if (!value) {
+        addIssue(key, `${key} must be set together with the other Google OAuth settings`);
+      }
+    }
+  }
+
+  if (env.GOOGLE_CLIENT_ID && !/^[0-9A-Za-z._-]+\.apps\.googleusercontent\.com$/.test(env.GOOGLE_CLIENT_ID)) {
+    addIssue('GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_ID must be a Google OAuth Web client ID ending in .apps.googleusercontent.com');
+  }
+
+  if (env.GOOGLE_CLIENT_SECRET && /[\s"'`\u0000-\u001f]/.test(env.GOOGLE_CLIENT_SECRET)) {
+    addIssue(
+      'GOOGLE_CLIENT_SECRET',
+      'GOOGLE_CLIENT_SECRET contains whitespace, quotes, or control characters; re-copy the secret without surrounding quotes or line breaks'
+    );
+  }
+
+  if (env.GOOGLE_REDIRECT_URI) {
+    let parsed = null;
+    try {
+      parsed = new URL(env.GOOGLE_REDIRECT_URI);
+    } catch {
+      parsed = null;
+    }
+    const isLocalhost = parsed && ['localhost', '127.0.0.1'].includes(parsed.hostname);
+    if (!parsed || parsed.search || parsed.hash) {
+      addIssue('GOOGLE_REDIRECT_URI', 'GOOGLE_REDIRECT_URI must be an absolute URL without query or fragment');
+    } else {
+      if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalhost)) {
+        addIssue('GOOGLE_REDIRECT_URI', 'GOOGLE_REDIRECT_URI must use https (http is allowed only for localhost)');
+      }
+      if (!GOOGLE_REDIRECT_ALLOWED_PATHS.includes(parsed.pathname)) {
+        addIssue(
+          'GOOGLE_REDIRECT_URI',
+          `GOOGLE_REDIRECT_URI path must be one of: ${GOOGLE_REDIRECT_ALLOWED_PATHS.join(', ')}`
+        );
+      }
+    }
+  }
+}
+
 const requiredString = (fieldName) =>
   z.preprocess(
     (val) => (typeof val === 'string' ? val.trim() : ''),
@@ -170,6 +246,36 @@ export const envSchema = z.object({
     z.number().int().min(1, 'AUTH_RATE_LIMIT_MAX_ATTEMPTS must be at least 1')
   ),
 
+  // Google OAuth 2.0 (Authorization Code + PKCE, confidential server-side client).
+  // Required in production; optional in development/test so local tooling can boot
+  // without Google credentials (the Google start endpoint then returns 503).
+  GOOGLE_CLIENT_ID: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
+    z.string().min(1).optional()
+  ),
+
+  GOOGLE_CLIENT_SECRET: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
+    z.string().min(1).optional()
+  ),
+
+  GOOGLE_REDIRECT_URI: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
+    z.string().min(1).optional()
+  ),
+
+  // Customer email/password authentication is disabled by default. Google is the
+  // only customer sign-in method. Set PASSWORD_AUTH_ENABLED=true only for
+  // legacy/test environments that still provision password accounts.
+  PASSWORD_AUTH_ENABLED: z.preprocess(
+    (val) => {
+      if (typeof val === 'boolean') return val;
+      if (typeof val === 'string') return val.trim().toLowerCase() === 'true';
+      return false;
+    },
+    z.boolean()
+  ),
+
   CLOUDINARY_CLOUD_NAME: z.preprocess(
     (val) => (typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined),
     z.string().min(1).optional()
@@ -212,6 +318,8 @@ export const envSchema = z.object({
         'Incomplete Cloudinary configuration: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET must all be set together or all omitted'
     });
   }
+
+  validateGoogleOAuthEnv(env, ctx);
 
   if (env.NODE_ENV === 'production') {
     const secrets = [

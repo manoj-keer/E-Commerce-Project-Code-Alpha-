@@ -1221,11 +1221,14 @@ describe('Prompt 09 — Storefront Frontend Architecture & Verification Suite', 
       const closeBtn = dialogPanel.findAll(
         (el) => el.getAttribute?.('aria-label') === 'Close authentication dialog'
       )[0];
-      const toggleModeBtn = dialogPanel.findAll(
-        (el) => el.tagName === 'BUTTON' && el.textContent.includes('Need an account?')
+      // Google-only sign-in: the single action link starts the backend OAuth flow
+      const googleLink = dialogPanel.findAll(
+        (el) => el.getAttribute?.('id') === 'auth-google-signin'
       )[0];
+      expect(googleLink.getAttribute('href')).toBe('/api/auth/google/start');
+      expect(dialogPanel.findAll((el) => el.getAttribute?.('type') === 'password')).toHaveLength(0);
 
-      toggleModeBtn.focus();
+      googleLink.focus();
       const forwardPrevent = vi.fn();
       await fakeDoc.dispatchEvent('keydown', { key: 'Tab', preventDefault: forwardPrevent });
       expect(forwardPrevent).toHaveBeenCalled();
@@ -1238,7 +1241,7 @@ describe('Prompt 09 — Storefront Frontend Architecture & Verification Suite', 
         preventDefault: backwardPrevent
       });
       expect(backwardPrevent).toHaveBeenCalled();
-      expect(fakeDoc.activeElement).toBe(toggleModeBtn);
+      expect(fakeDoc.activeElement).toBe(googleLink);
 
       await fakeDoc.dispatchEvent('keydown', { key: 'Escape' });
       expect(fakeDoc.activeElement).toBe(toggleBtn);

@@ -2,11 +2,13 @@ import { FRONTEND_CONFIG } from '../config/env.js';
 import {
   getCurrentUser,
   hydrateAuthSession,
-  loginCustomer,
   logoutCustomer,
-  registerCustomer,
   subscribeAuthState
 } from '../services/auth.service.js';
+import {
+  consumeGoogleAuthErrorFromUrl,
+  getGoogleSignInStartUrl
+} from '../services/google-auth.service.js';
 import {
   getStorefrontCounts,
   resetStorefrontCounts,
@@ -19,7 +21,6 @@ import {
   createElement,
   trapFocusInContainer
 } from '../utils/dom.js';
-import { validateAuthFormInput } from '../utils/validators.js';
 import { showToast } from './toast.js';
 
 let authModalBackdrop = null;
@@ -29,9 +30,9 @@ let unsubscribeHeaderCounts = null;
 let activeMobileDrawerKeydown = null;
 
 /**
- * Opens an accessible Customer Sign-In / Registration dialog with keyboard `Escape`
- * handling and focus management so customers can authenticate with real `HttpOnly`
- * cookies directly from any storefront page.
+ * Opens an accessible Customer Sign-In dialog. Customers authenticate exclusively
+ * with Google (Authorization Code + PKCE on the backend); no password fields exist.
+ * Focus is trapped inside the dialog and `Escape` closes it.
  *
  * @param {string} [promptNote='']
  */
@@ -41,8 +42,6 @@ export function openAuthModal(promptNote = '') {
   if (authModalBackdrop && document.body.contains(authModalBackdrop)) {
     document.body.removeChild(authModalBackdrop);
   }
-
-  let mode = 'login'; // 'login' | 'register'
 
   const modalTitle = createElement('h2', {
     className: 'modal-title',
@@ -67,115 +66,34 @@ export function openAuthModal(promptNote = '') {
       })
     : null;
 
-  const fullNameInput = createElement('input', {
-    className: 'form-input',
-    attrs: {
-      id: 'auth-fullname-input',
-      type: 'text',
-      autocomplete: 'name',
-      placeholder: 'Jane Doe'
-    }
+  const explainEl = createElement('p', {
+    className: 'state-message',
+    text: 'Sign in or create your account with Google. We never see or store your Google password.'
   });
 
-  const fullNameField = createElement('div', {
-    className: 'form-field hidden',
-    children: [
-      createElement('label', {
-        className: 'form-label',
-        text: 'Full Name',
-        attrs: { for: 'auth-fullname-input' }
-      }),
-      fullNameInput
-    ]
-  });
-
-  const emailInput = createElement('input', {
-    className: 'form-input',
-    attrs: {
-      id: 'auth-email-input',
-      type: 'email',
-      required: true,
-      autocomplete: 'email',
-      placeholder: 'you@example.com'
-    }
-  });
-
-  const passwordInput = createElement('input', {
-    className: 'form-input',
-    attrs: {
-      id: 'auth-password-input',
-      type: 'password',
-      required: true,
-      autocomplete: 'current-password',
-      placeholder: 'At least 8 characters'
-    }
-  });
-
-  const errorMsgEl = createElement('p', {
-    className: 'form-error-msg hidden',
-    attrs: { role: 'alert' }
-  });
-
-  const submitBtn = createElement('button', {
+  const googleLink = createElement('a', {
     className: 'btn-primary',
-    text: 'Sign In',
-    attrs: { type: 'submit' }
-  });
-
-  const toggleModeBtn = createElement('button', {
-    className: 'btn-ghost btn-sm',
-    text: 'Need an account? Create one',
-    attrs: { type: 'button' }
-  });
-
-  toggleModeBtn.addEventListener('click', () => {
-    mode = mode === 'login' ? 'register' : 'login';
-    errorMsgEl.classList.add('hidden');
-    if (mode === 'register') {
-      modalTitle.textContent = 'Create Customer Account';
-      fullNameField.classList.remove('hidden');
-      submitBtn.textContent = 'Create Account';
-      toggleModeBtn.textContent = 'Already have an account? Sign in';
-    } else {
-      modalTitle.textContent = 'Customer Sign In';
-      fullNameField.classList.add('hidden');
-      submitBtn.textContent = 'Sign In';
-      toggleModeBtn.textContent = 'Need an account? Create one';
+    text: 'Continue with Google',
+    attrs: {
+      id: 'auth-google-signin',
+      href: getGoogleSignInStartUrl(),
+      role: 'button'
     }
   });
 
-  const form = createElement('form', {
+  const panel = createElement('div', {
+    className: 'modal-panel',
+    attrs: {
+      role: 'dialog',
+      'aria-modal': 'true',
+      'aria-labelledby': 'auth-modal-heading',
+      'aria-describedby': noteEl ? 'auth-modal-note' : null
+    }
+  });
+
+  const body = createElement('div', {
     className: 'form-stack',
-    attrs: { novalidate: true },
-    children: [
-      noteEl,
-      fullNameField,
-      createElement('div', {
-        className: 'form-field',
-        children: [
-          createElement('label', {
-            className: 'form-label',
-            text: 'Email Address',
-            attrs: { for: 'auth-email-input' }
-          }),
-          emailInput
-        ]
-      }),
-      createElement('div', {
-        className: 'form-field',
-        children: [
-          createElement('label', {
-            className: 'form-label',
-            text: 'Password',
-            attrs: { for: 'auth-password-input' }
-          }),
-          passwordInput
-        ]
-      }),
-      errorMsgEl,
-      submitBtn,
-      toggleModeBtn
-    ]
+    children: [noteEl, explainEl, googleLink].filter(Boolean)
   });
 
   function closeModal() {
@@ -201,74 +119,13 @@ export function openAuthModal(promptNote = '') {
 
   closeBtn.addEventListener('click', closeModal);
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (submitBtn.disabled) return;
-
-    errorMsgEl.classList.add('hidden');
-    const validation = validateAuthFormInput({
-      mode,
-      fullName: fullNameInput.value,
-      email: emailInput.value,
-      password: passwordInput.value
-    });
-
-    if (!validation.valid) {
-      errorMsgEl.textContent = validation.error;
-      errorMsgEl.classList.remove('hidden');
-      return;
-    }
-
-    submitBtn.disabled = true;
-    const prevLabel = submitBtn.textContent;
-    submitBtn.textContent = mode === 'register' ? 'Creating...' : 'Signing in...';
-
-    try {
-      const user =
-        mode === 'register'
-          ? await registerCustomer({
-              fullName: fullNameInput.value.trim(),
-              email: emailInput.value.trim(),
-              password: passwordInput.value
-            })
-          : await loginCustomer({
-              email: emailInput.value.trim(),
-              password: passwordInput.value
-            });
-
-      await syncCartAndWishlistCounts();
-      closeModal();
-      showToast({
-        title: mode === 'register' ? 'Account Created' : 'Signed In',
-        message: `Welcome, ${user?.fullName || user?.email || 'Customer'}!`,
-        type: 'success'
-      });
-    } catch (err) {
-      errorMsgEl.textContent =
-        err?.message || 'Authentication failed. Please check your credentials.';
-      errorMsgEl.classList.remove('hidden');
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = prevLabel;
-    }
-  });
-
-  const panel = createElement('div', {
-    className: 'modal-panel',
-    attrs: {
-      role: 'dialog',
-      'aria-modal': 'true',
-      'aria-labelledby': 'auth-modal-heading',
-      'aria-describedby': noteEl ? 'auth-modal-note' : null
-    },
-    children: [
-      createElement('div', {
-        className: 'modal-header',
-        children: [modalTitle, closeBtn]
-      }),
-      form
-    ]
-  });
+  panel.appendChild(
+    createElement('div', {
+      className: 'modal-header',
+      children: [modalTitle, closeBtn]
+    })
+  );
+  panel.appendChild(body);
 
   authModalBackdrop = createElement('div', {
     className: 'modal-backdrop',
@@ -283,7 +140,7 @@ export function openAuthModal(promptNote = '') {
 
   document.addEventListener('keydown', onKeyDown);
   document.body.appendChild(authModalBackdrop);
-  emailInput.focus();
+  googleLink.focus();
 }
 
 /**
@@ -298,6 +155,11 @@ export function openAuthModal(promptNote = '') {
  * @param {function(string): void} [options.onSearchSubmit]
  */
 export async function initSharedLayout(options = {}) {
+  const googleAuthError = consumeGoogleAuthErrorFromUrl();
+  if (googleAuthError) {
+    showToast({ title: 'Sign-In Unavailable', message: googleAuthError, type: 'error' });
+  }
+
   const headerMount = document.getElementById('site-header');
   const footerMount = document.getElementById('site-footer');
 

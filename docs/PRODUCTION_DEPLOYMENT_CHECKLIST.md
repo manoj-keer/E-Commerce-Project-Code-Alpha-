@@ -27,12 +27,12 @@ Required (validated at startup by `backend/src/config/env.js`):
 | `JWT_ACCESS_SECRET` | ≥ 32 chars, unique random |
 | `JWT_REFRESH_SECRET` | ≥ 32 chars, unique random |
 | `COOKIE_SECRET` | ≥ 32 chars, unique random |
-| `JWT_ACCESS_EXPIRY` / `JWT_REFRESH_EXPIRY` | defaults `15m` / `7d` |
-| `CORS_ALLOWED_ORIGINS` | same as `FRONTEND_URL` when set explicitly |
+| `ACCESS_TOKEN_TTL_SECONDS` / `REFRESH_TOKEN_TTL_DAYS` | defaults `900` (15 min) / `7` days (optional) |
 | `RATE_LIMIT_STORE` | **`postgres` in production** (multi-instance safe) |
-| `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX_REQUESTS` / `AUTH_RATE_LIMIT_MAX_REQUESTS` / `CHECKOUT_RATE_LIMIT_MAX_REQUESTS` | per-scope buckets |
-| `TRUST_PROXY` | `true` behind Render's proxy (correct client IPs for rate limiting) |
-| `LOG_LEVEL` | `info` or `warn` in production |
+| `RATE_LIMIT_WINDOW_MS` / `RATE_LIMIT_MAX_REQUESTS` / `AUTH_RATE_LIMIT_WINDOW_MS` / `AUTH_RATE_LIMIT_MAX_ATTEMPTS` | per-scope buckets (optional) |
+| `COOKIE_SAME_SITE` | `lax` on Render (`render.yaml` sets this) |
+| `PASSWORD_AUTH_ENABLED` | **`false`** (customers sign in with Google only) |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / `GOOGLE_REDIRECT_URI` | Google Web OAuth client; set all three together. Secret is server-side only. |
 | `CLOUDINARY_*` | cloud name + key + secret (backend upload routes) |
 
 Rules: never reuse dev secrets; never commit `.env`; rotate by redeploying.
@@ -44,7 +44,7 @@ Rules: never reuse dev secrets; never commit `.env`; rotate by redeploying.
 2. Verify: `npm run migrate:status` → `appliedCount: 13`, `pendingCount: 0`,
    `currentVersion: 013_auth_password_changed_reason`.
 3. Migrations are checksum-verified — **never edit an applied file**; add a new
-   numbered migration instead (see `DATABASE_MIGRATION_GUIDE.md`).
+   numbered migration instead (see `DATABASE.md` §8).
 4. Rollback of the app is safe without rolling back schema (all new columns are
    additive); `npm run migrate:rollback` is blocked in production unless
    `ALLOW_PRODUCTION_ROLLBACK=true` (use only with a backup).

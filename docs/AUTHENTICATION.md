@@ -20,7 +20,7 @@ Email/password endpoints (`/api/auth/register`, `/api/auth/login`, `/api/auth/pa
 
 Required environment variables (secrets are never committed): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`. All three are required in production. The redirect URI path must be `/api/auth/google/callback` or `/auth/callback`, and must be HTTPS (HTTP is allowed only for localhost). The client secret must not contain whitespace, quotes, or line breaks.
 
-See `GOOGLE_OAUTH_FIX_AND_VERIFICATION_REPORT.md` for the verification record and the Google Cloud Console setup.
+For the required environment variables, redirect URIs, and rollout steps, see section 0 above.
 
 ## 1. Authentication Flow Overview
 

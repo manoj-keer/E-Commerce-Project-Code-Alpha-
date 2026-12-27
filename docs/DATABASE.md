@@ -87,7 +87,7 @@ PostgreSQL automatically creates unique B-Tree indexes for all `PRIMARY KEY` and
 
 ## 5. Transactional Order Creation Strategy
 
-Implemented in `backend/src/models/order.model.js` (`createOrderFromCart`) with coupon validation in `backend/src/models/coupon.model.js` (the former standalone `order-transaction.model.js` was consolidated and removed — see `FINAL_COMPLETION_REPORT.md`):
+Implemented in `backend/src/models/order.model.js` (`createOrderFromCart`) with coupon validation in `backend/src/models/coupon.model.js` (the former standalone `order-transaction.model.js` was consolidated and removed):
 
 1. **Idempotency Guard**: If `idempotency_key` is supplied, checks for an existing order inside the transaction before mutating state (`uq_orders_idempotency_key` prevents race-condition duplicates).
 2. **Customer & Address Verification**: Confirms `users.is_active = TRUE` and verifies that the target `addresses.id` belongs to `user_id`, capturing an immutable `shipping_address_snapshot` JSONB object.
@@ -96,3 +96,348 @@ Implemented in `backend/src/models/order.model.js` (`createOrderFromCart`) with 
 5. **Coupon Locking & Validation**: If a coupon is applied, locks the `coupons` row with `FOR UPDATE`, validates active dates, `minimum_order_amount`, and `used_count < usage_limit`, computes the discount in integer cents, and increments `used_count`.
 6. **Order & Snapshot Insertion**: Inserts `orders` and `order_items` (storing `product_name_snapshot`, `sku_snapshot`, and `unit_price`).
 7. **Atomic Stock Decrement & Cart Cleanup**: Decrements `products.stock_quantity` with `WHERE stock_quantity >= $1` (backed by `chk_products_stock_non_negative`) and removes purchased items from `cart_items` before executing `COMMIT`.
+
+---
+
+## 6. Entity Column Reference
+
+### 6.1 `users`
+Stores customer and administrator accounts.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `email`: `VARCHAR(255) NOT NULL UNIQUE` (indexed, lowercase normalized)
+- `password_hash`: `TEXT` (nullable; Argon2id hash for accounts with a local password; never selected in public projections)
+- `google_sub`: `TEXT` (nullable; Google's stable OIDC `sub` claim, unique when present — migration 014). Every account must have a `password_hash` or a `google_sub`.
+- `full_name`: `VARCHAR(150) NOT NULL`
+- `role`: `VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER' CHECK (role IN ('CUSTOMER', 'ADMIN'))`
+- `is_active`: `BOOLEAN NOT NULL DEFAULT TRUE`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+
+### 6.2 `categories`
+Hierarchical or flat product categorization.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `name`: `VARCHAR(100) NOT NULL UNIQUE`
+- `slug`: `VARCHAR(120) NOT NULL UNIQUE`
+- `description`: `TEXT`
+- `parent_id`: `UUID REFERENCES categories(id) ON DELETE SET NULL`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+
+### 6.3 `products`
+Catalog items with strict non-negative inventory enforcement.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `category_id`: `UUID NOT NULL REFERENCES categories(id) ON DELETE RESTRICT`
+- `sku`: `VARCHAR(64) NOT NULL UNIQUE`
+- `name`: `VARCHAR(200) NOT NULL`
+- `slug`: `VARCHAR(220) NOT NULL UNIQUE`
+- `description`: `TEXT NOT NULL`
+- `price`: `NUMERIC(12, 2) NOT NULL CHECK (price >= 0)`
+- `stock_quantity`: `INTEGER NOT NULL DEFAULT 0 CHECK (stock_quantity >= 0)`
+- `image_url`: `TEXT`
+- `image_public_id`: `VARCHAR(255)` (Cloudinary asset reference)
+- `is_active`: `BOOLEAN NOT NULL DEFAULT TRUE`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+
+### 6.4 `addresses`
+Customer shipping and billing addresses.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `user_id`: `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
+- `recipient_name`: `VARCHAR(150) NOT NULL`
+- `phone`: `VARCHAR(30) NOT NULL`
+- `street_line1`: `VARCHAR(255) NOT NULL`
+- `street_line2`: `VARCHAR(255)`
+- `city`: `VARCHAR(100) NOT NULL`
+- `state`: `VARCHAR(100) NOT NULL`
+- `postal_code`: `VARCHAR(30) NOT NULL`
+- `country`: `VARCHAR(100) NOT NULL`
+- `is_default`: `BOOLEAN NOT NULL DEFAULT FALSE`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+
+### 6.5 `cart_items`
+Persistent shopping cart items per authenticated user.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `user_id`: `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
+- `product_id`: `UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE`
+- `quantity`: `INTEGER NOT NULL CHECK (quantity > 0)`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- **Constraint**: `UNIQUE (user_id, product_id)`
+
+### 6.6 `wishlist_items`
+Saved products for future purchase.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `user_id`: `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
+- `product_id`: `UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE`
+- `created_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- **Constraint**: `UNIQUE (user_id, product_id)`
+
+### 6.7 `coupons`
+Promotional discount codes managed by administrators.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `code`: `VARCHAR(50) NOT NULL UNIQUE` (uppercase normalized)
+- `discount_type`: `VARCHAR(20) NOT NULL CHECK (discount_type IN ('PERCENTAGE', 'FIXED'))`
+- `discount_value`: `NUMERIC(12, 2) NOT NULL CHECK (discount_value > 0)`
+- `min_order_amount`: `NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (min_order_amount >= 0)`
+- `max_uses`: `INTEGER CHECK (max_uses IS NULL OR max_uses > 0)`
+- `used_count`: `INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0)`
+- `expires_at`: `TIMESTAMPTZ`
+- `is_active`: `BOOLEAN NOT NULL DEFAULT TRUE`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+
+### 6.8 `orders`
+Immutable financial headers with historical shipping and discount snapshots.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `user_id`: `UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT`
+- `coupon_id`: `UUID REFERENCES coupons(id) ON DELETE SET NULL`
+- `status`: `VARCHAR(30) NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED'))`
+- `subtotal_amount`: `NUMERIC(12, 2) NOT NULL CHECK (subtotal_amount >= 0)`
+- `discount_amount`: `NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (discount_amount >= 0)`
+- `total_amount`: `NUMERIC(12, 2) NOT NULL CHECK (total_amount >= 0)`
+- `shipping_address_snapshot`: `JSONB NOT NULL`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+
+### 6.9 `order_items`
+Line items capturing historical product name, SKU, and unit price at the moment of purchase.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `order_id`: `UUID NOT NULL REFERENCES orders(id) ON DELETE CASCADE`
+- `product_id`: `UUID NOT NULL REFERENCES products(id) ON DELETE RESTRICT`
+- `product_name_snapshot`: `VARCHAR(200) NOT NULL`
+- `sku_snapshot`: `VARCHAR(64) NOT NULL`
+- `unit_price`: `NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0)`
+- `quantity`: `INTEGER NOT NULL CHECK (quantity > 0)`
+- `line_total`: `NUMERIC(12, 2) NOT NULL CHECK (line_total >= 0)`
+
+### 6.10 `reviews`
+Verified customer product ratings and reviews.
+- `id`: `UUID PRIMARY KEY DEFAULT gen_random_uuid()`
+- `user_id`: `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE`
+- `product_id`: `UUID NOT NULL REFERENCES products(id) ON DELETE CASCADE`
+- `rating`: `SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5)`
+- `comment`: `TEXT`
+- `created_at`, `updated_at`: `TIMESTAMPTZ NOT NULL DEFAULT NOW()`
+- **Constraint**: `UNIQUE (user_id, product_id)`
+
+---
+
+---
+
+## 7. Relationships & ER Diagram
+
+### 7.1 Relationship Summary
+
+- `users (1) ─── (0..N) addresses`
+- `users (1) ─── (0..N) cart_items ─── (1) products`
+- `users (1) ─── (0..N) wishlist_items ─── (1) products`
+- `users (1) ─── (0..N) orders ─── (1..N) order_items ─── (1) products`
+- `users (1) ─── (0..N) reviews ─── (1) products`
+- `categories (1) ─── (0..N) products`
+- `coupons (1) ─── (0..N) orders`
+
+### 7.2 Entity-Relationship Diagram (Mermaid)
+
+The following Mermaid ER diagram reflects the exact PostgreSQL schema implemented in `database/migrations/001_initial_schema.up.sql` and `database/schema.sql`:
+
+```mermaid
+erDiagram
+    users {
+        UUID id PK
+        VARCHAR full_name
+        VARCHAR email UK
+        TEXT password_hash
+        VARCHAR role
+        BOOLEAN is_active
+        TIMESTAMPTZ email_verified_at
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    categories {
+        UUID id PK
+        VARCHAR name
+        VARCHAR slug UK
+        TEXT description
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    products {
+        UUID id PK
+        UUID category_id FK
+        VARCHAR name
+        VARCHAR slug UK
+        TEXT description
+        VARCHAR sku UK
+        NUMERIC price
+        NUMERIC compare_at_price
+        INTEGER stock_quantity
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    product_images {
+        UUID id PK
+        UUID product_id FK
+        TEXT image_url
+        VARCHAR public_id
+        VARCHAR alt_text
+        INTEGER display_order
+        TIMESTAMPTZ created_at
+    }
+
+    addresses {
+        UUID id PK
+        UUID user_id FK
+        VARCHAR recipient_name
+        VARCHAR phone
+        VARCHAR address_line_1
+        VARCHAR address_line_2
+        VARCHAR city
+        VARCHAR state
+        VARCHAR postal_code
+        VARCHAR country
+        BOOLEAN is_default
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    cart_items {
+        UUID id PK
+        UUID user_id FK
+        UUID product_id FK
+        INTEGER quantity
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    coupons {
+        UUID id PK
+        VARCHAR code UK
+        VARCHAR discount_type
+        NUMERIC discount_value
+        NUMERIC minimum_order_amount
+        NUMERIC maximum_discount
+        INTEGER usage_limit
+        INTEGER used_count
+        TIMESTAMPTZ starts_at
+        TIMESTAMPTZ expires_at
+        BOOLEAN is_active
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    orders {
+        UUID id PK
+        UUID user_id FK
+        UUID shipping_address_id FK
+        JSONB shipping_address_snapshot
+        VARCHAR order_number UK
+        NUMERIC subtotal
+        NUMERIC discount_amount
+        NUMERIC shipping_amount
+        NUMERIC total_amount
+        VARCHAR payment_method
+        VARCHAR payment_status
+        VARCHAR order_status
+        UUID coupon_id FK
+        VARCHAR idempotency_key UK
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    order_items {
+        UUID id PK
+        UUID order_id FK
+        UUID product_id FK
+        VARCHAR product_name_snapshot
+        VARCHAR sku_snapshot
+        NUMERIC unit_price
+        INTEGER quantity
+        NUMERIC line_total
+        TIMESTAMPTZ created_at
+    }
+
+    reviews {
+        UUID id PK
+        UUID user_id FK
+        UUID product_id FK
+        SMALLINT rating
+        TEXT review_text
+        BOOLEAN is_verified_purchase
+        TIMESTAMPTZ created_at
+        TIMESTAMPTZ updated_at
+    }
+
+    wishlist_items {
+        UUID id PK
+        UUID user_id FK
+        UUID product_id FK
+        TIMESTAMPTZ created_at
+    }
+
+    users ||--o{ addresses : "owns (ON DELETE CASCADE)"
+    users ||--o{ cart_items : "maintains (ON DELETE CASCADE)"
+    users ||--o{ wishlist_items : "saves (ON DELETE CASCADE)"
+    users ||--o{ orders : "places (ON DELETE RESTRICT)"
+    users ||--o{ reviews : "authors (ON DELETE RESTRICT)"
+
+    categories ||--o{ products : "classifies (ON DELETE RESTRICT)"
+
+    products ||--o{ product_images : "displays (ON DELETE CASCADE)"
+    products ||--o{ cart_items : "referenced_in (ON DELETE CASCADE)"
+    products ||--o{ wishlist_items : "saved_in (ON DELETE CASCADE)"
+    products ||--o{ order_items : "historical_ref (ON DELETE RESTRICT)"
+    products ||--o{ reviews : "receives (ON DELETE RESTRICT)"
+
+    addresses |o--o{ orders : "referenced_by (ON DELETE SET NULL)"
+    coupons |o--o{ orders : "discounts (ON DELETE RESTRICT)"
+    orders ||--|{ order_items : "contains (ON DELETE RESTRICT)"
+```
+
+---
+
+### 7.3 Foreign Key & Deletion Behavior Matrix
+
+Careful distinction is maintained between **ephemeral user-session data** (where `ON DELETE CASCADE` is appropriate) and **immutable financial/historical records** (where `ON DELETE RESTRICT` or `ON DELETE SET NULL` prevents accidental data destruction):
+
+| Child Table | Foreign Key Column | Parent Table | `ON DELETE` Policy | Engineering Rationale |
+| :--- | :--- | :--- | :--- | :--- |
+| `products` | `category_id` | `categories(id)` | `RESTRICT` | Prevents deleting a category that still contains products; categories should be deactivated (`is_active = FALSE`) instead. |
+| `product_images` | `product_id` | `products(id)` | `CASCADE` | Product gallery records belong strictly to their parent product. |
+| `addresses` | `user_id` | `users(id)` | `CASCADE` | Saved address-book entries are removed if an unreferenced user account is removed; historical order snapshots remain intact in `orders.shipping_address_snapshot`. |
+| `cart_items` | `user_id`, `product_id` | `users(id)`, `products(id)` | `CASCADE` | Active shopping cart items are transient session data. |
+| `wishlist_items` | `user_id`, `product_id` | `users(id)`, `products(id)` | `CASCADE` | Wishlist bookmarks are transient customer preferences. |
+| `orders` | `user_id` | `users(id)` | `RESTRICT` | **Critical**: Historical customer orders must never be deleted if a customer account is deactivated. |
+| `orders` | `shipping_address_id` | `addresses(id)` | `SET NULL` | Allows a customer to delete an old saved address from their address book while `orders.shipping_address_snapshot` (`JSONB`) permanently retains the exact historical delivery address. |
+| `orders` | `coupon_id` | `coupons(id)` | `RESTRICT` | Preserves auditability of promotional discounts applied to historical orders. |
+| `order_items` | `order_id` | `orders(id)` | `RESTRICT` | Prevents accidental cascade deletion of financial order line items. |
+| `order_items` | `product_id` | `products(id)` | `RESTRICT` | **Critical**: Products with historical sales must be soft-deactivated (`is_active = FALSE`) rather than hard-deleted, and `order_items` additionally stores `product_name_snapshot`, `sku_snapshot`, and `unit_price`. |
+| `reviews` | `user_id`, `product_id` | `users(id)`, `products(id)` | `RESTRICT` | Preserves verified customer feedback integrity on soft-deactivated accounts or products. |
+
+---
+
+## 8. Migration Rules & Production Order
+
+### 8.1 Rules
+
+1. **Never edit an applied migration** — checksum verification will fail and
+   block startup checks. Add a new numbered pair instead.
+2. UP scripts must be transactional and idempotent-safe where practical
+   (`IF NOT EXISTS`, `DROP CONSTRAINT IF EXISTS` before re-ADD).
+3. DOWN scripts must restore the prior state without data loss; when a CHECK
+   tightens, remap offending rows first (see `013…down.sql`).
+4. No credentials or environment-specific values inside SQL files.
+5. PG15+/18 and Neon compatible: standard DDL only, `gen_random_uuid()`,
+   no `CREATE EXTENSION` beyond what 008 assumes already available (`pg_trgm`
+   is available on Neon).
+
+### 8.2 Fresh Environment (dev/test)
+
+```bash
+DATABASE_URL=… npm run migrate:up
+DATABASE_URL=… npm run migrate:status   # lists applied and pending versions
+```
+
+### 8.3 Production Order
+
+Run migrations **before** the first application boot (Render predeploy step):
+`npm ci && npm run build && npm run migrate:up` → start `npm start`.
+The app itself never auto-migrates in production.

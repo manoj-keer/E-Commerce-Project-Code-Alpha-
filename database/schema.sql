@@ -29,7 +29,8 @@ CREATE TABLE users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   full_name VARCHAR(150) NOT NULL,
   email VARCHAR(255) NOT NULL,
-  password_hash TEXT NOT NULL,
+  password_hash TEXT,
+  google_sub TEXT,
   role VARCHAR(20) NOT NULL DEFAULT 'CUSTOMER',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   email_verified_at TIMESTAMPTZ,
@@ -42,9 +43,14 @@ CREATE TABLE users (
     email = lower(btrim(email))
     AND email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'
   ),
-  CONSTRAINT chk_users_password_hash_length CHECK (char_length(password_hash) >= 20),
+  CONSTRAINT chk_users_password_hash_length CHECK (password_hash IS NULL OR char_length(password_hash) >= 20),
+  CONSTRAINT chk_users_google_sub_format CHECK (google_sub IS NULL OR char_length(btrim(google_sub)) BETWEEN 1 AND 255),
+  CONSTRAINT chk_users_has_sign_in_method CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL),
   CONSTRAINT chk_users_role_valid CHECK (role IN ('CUSTOMER', 'ADMIN'))
 );
+
+-- Migration 014: unique Google subject identifier (partial index, NULL-safe)
+CREATE UNIQUE INDEX uq_users_google_sub ON users (google_sub) WHERE google_sub IS NOT NULL;
 
 CREATE TRIGGER set_users_updated_at
 BEFORE UPDATE ON users

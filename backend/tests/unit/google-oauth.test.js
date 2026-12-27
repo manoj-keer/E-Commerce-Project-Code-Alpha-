@@ -15,7 +15,7 @@ import {
 } from '../../src/utils/google-oauth-state.js';
 
 const CLIENT_ID = '123456789012-testclient.apps.googleusercontent.com';
-const CLIENT_SECRET = 'GOCSPX-unit-test-secret-value-0001';
+const CLIENT_SECRET = 'unit_test_placeholder_client_secret';
 const REDIRECT = 'https://api.example.com/api/auth/google/callback';
 const COOKIE_SECRET = 'unit_google_cookie_secret_with_32_chars_0001';
 

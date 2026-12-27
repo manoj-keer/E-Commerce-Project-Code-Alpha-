@@ -1,4 +1,4 @@
-# Admin Dashboard, Business Analytics, Customer Management & Inventory API Reference (`ADMIN_API.md`)
+# Admin Dashboard, Business Analytics, Customer Management & Inventory API Reference
 
 All endpoints in this reference require:
 1. **Valid Authentication**: `HttpOnly` access token cookie (`ca_access_token`) backed by an active, unrevoked session in `auth_sessions`.

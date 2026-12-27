@@ -39,3 +39,31 @@ Thumbs.db
 .idea/
 *.swp
 *.swo
+
+# Temporary & cache files
+tmp/
+temp/
+.cache/
+*.tmp
+*.temp
+.nyc_output/
+
+# Local deployment tooling
+.vercel/
+
+# Private keys, certificates and database dumps (never commit)
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.bak
+*.backup
+*.sql.gz
+
+# Additional IDE & OS artifacts
+.history/
+*.sublime-workspace
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/

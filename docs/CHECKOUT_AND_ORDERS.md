@@ -2,7 +2,7 @@
 
 ## 1. Architectural Overview
 
-The Checkout, Order Processing, and Order Management subsystem (`PROMPT 07`) implements an atomic 10-step PostgreSQL transaction workflow with deterministic row-level locking, cryptographic idempotency payload fingerprinting, purchase-time historical snapshots, and single-execution cancellation inventory restoration:
+The Checkout, Order Processing, and Order Management subsystem implements an atomic 10-step PostgreSQL transaction workflow with deterministic row-level locking, cryptographic idempotency payload fingerprinting, purchase-time historical snapshots, and single-execution cancellation inventory restoration:
 
 | Layer | File | Responsibility |
 |---|---|---|
@@ -71,7 +71,7 @@ Every order placement executes inside a single PostgreSQL transaction (`BEGIN ..
 
 ---
 
-## 5. Frontend Checkout Experience (`/pages/checkout.html` — PROMPT 14)
+## 5. Frontend Checkout Experience (`/pages/checkout.html`)
 
 The Vanilla JS checkout controller (`frontend/js/pages/checkout.page.js`) integrates this subsystem end-to-end:
 
@@ -87,7 +87,7 @@ The Vanilla JS checkout controller (`frontend/js/pages/checkout.page.js`) integr
 
 ---
 
-## 6. Frontend Order History, Details & Cancellation (PROMPT 15)
+## 6. Frontend Order History, Details & Cancellation
 
 | Concern | Implementation |
 |---|---|

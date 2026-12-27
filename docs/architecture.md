@@ -47,7 +47,7 @@ The **CodeAlpha E-Commerce Platform** follows a **Modular Monolith Architecture*
 ## 2. Frontend / Backend Communication
 
 - **Protocol**: RESTful JSON over HTTPS.
-- **Versioning**: Operational health probes live at `/api/health` and `/api/ready`; business domain endpoints are versioned under `/api/v1/*`.
+- **Routing**: All API routes are mounted under `/api` (for example `/api/health`, `/api/ready`, `/api/products`). There is no `/api/v1` prefix.
 - **Session Transport**: Authentication tokens are transmitted exclusively via `HttpOnly` cookies (`Secure` in production, `SameSite` configured explicitly for the deployment topology). No tokens are ever stored in `localStorage` or `sessionStorage`.
 - **Origin Enforcement**: Cross-origin requests from the Vercel-hosted frontend use `credentials: 'include'` against an explicit origin allowlist enforced by the backend CORS middleware.
 - **Request Correlation**: Every request is assigned a unique `X-Request-Id` UUID v4 header (generated server-side or validated if inbound) and returned in all responses and error payloads.
@@ -84,11 +84,12 @@ The **CodeAlpha E-Commerce Platform** follows a **Modular Monolith Architecture*
 
 ## 4. Authentication & Authorization Architecture
 
-### Authentication (Planned for Auth Phase)
-- **Password Storage**: Argon2id (`argon2`) with memory-hard parameters; plaintext passwords are never stored or logged.
+### Authentication
+- **Customer sign-in**: Google only, via OAuth 2.0 Authorization Code flow with PKCE (S256), server-side code exchange (`google-auth-library`), and `state`/`nonce` validation. Accounts are keyed by Google's `sub` claim; an existing email is never auto-linked.
+- **Password Storage (disabled by default)**: Argon2id (`argon2`) with memory-hard parameters, served only when `PASSWORD_AUTH_ENABLED=true`; plaintext passwords are never stored or logged.
 - **Token Architecture**: Short-lived JWT Access Tokens (`15m`) paired with rotating Refresh Tokens (`7d`) stored in `HttpOnly`, `Secure` cookies.
 - **Session Revocation**: Server-side refresh token tracking/invalidation on logout and rotation reuse detection.
-- **Brute-Force Protection**: Dedicated strict rate limiter on login/registration endpoints and generic credential failure messages to prevent user enumeration.
+- **Brute-Force Protection**: Dedicated strict rate limiter on the authentication endpoints, and generic credential failure messages when the password path is enabled.
 
 ### Authorization (RBAC)
 - **Roles**: `CUSTOMER` and `ADMIN`.

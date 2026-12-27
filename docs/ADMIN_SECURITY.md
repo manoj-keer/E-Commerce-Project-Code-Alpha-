@@ -1,4 +1,4 @@
-# Admin Authorization, Customer Protection & Activity Audit Security (`ADMIN_SECURITY.md`)
+# Admin Authorization, Customer Protection & Activity Audit Security
 
 ## 1. Multi-Layered Admin Authorization Architecture
 

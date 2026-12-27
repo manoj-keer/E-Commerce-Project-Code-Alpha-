@@ -1,28 +1,37 @@
-# CodeAlpha E-Commerce Platform — Security Architecture & Controls
+# Security Policy
 
-## 1. Defense-in-Depth Security Controls
+## Supported Versions
 
-| Control Domain | Implementation Module | Protection Provided |
-| :--- | :--- | :--- |
-| **Password Hashing** | `backend/src/utils/password.js` | Argon2id (`19 MiB` memory cost, `t=2`, `p=1`, `32-byte` digest) with timing-safe dummy hash verification on unknown accounts. |
-| **Access Tokens** | `backend/src/utils/tokens.js` | Short-lived (`15m`) `HS256` JWTs with strict `iss`, `aud`, `exp`, `sub`, and `sid` validation. |
-| **Refresh Sessions** | `backend/src/models/auth.model.js` | 256-bit opaque random tokens stored only as SHA-256 hashes in `auth_sessions`; atomic `FOR UPDATE` rotation and automatic token-family revocation on reuse detection. |
-| **Cookie Hardening** | `backend/src/utils/cookies.js` | `HttpOnly` cookies with path scoping (`/api` for access token, `/api/auth` for refresh token) and environment-aware `SameSite=None; Secure` (production) / `SameSite=Lax` (local HTTP dev). |
-| **CSRF Defense** | `backend/src/middleware/csrf.middleware.js` | Origin/Referer allowlist verification + HMAC-SHA256 bound CSRF token (`X-CSRF-Token` header verified via `crypto.timingSafeEqual` against `ca_csrf_nonce` `HttpOnly` cookie). |
-| **RBAC Authorization** | `backend/src/middleware/auth.middleware.js` | Server-side verification of session revocation state, account `is_active` flag, and `CUSTOMER` / `ADMIN` role from PostgreSQL on every protected request. |
-| **Brute-Force Mitigation** | `backend/src/middleware/auth-rate-limit.middleware.js` | Sliding/fixed-window rate limiting across both client IP and normalized email address (`429 Too Many Requests` with `Retry-After`) without permanent account lockout DoS. |
-| **Mass-Assignment Prevention** | `backend/src/validators/auth.validator.js` | Strict Zod schemas (`.strict()`) rejecting unknown fields such as `role` or `is_active` on registration and login payloads. |
-| **SQL Injection Prevention** | `backend/src/models/*.js` | 100% parameterized queries (`$1, $2, ...`) via `node-postgres`. |
-| **Secret Redaction & Logging** | `backend/src/utils/logger.js` | Structured security event logging (`LOGIN_SUCCESS`, `LOGIN_FAILED`, `REFRESH_TOKEN_REUSE_DETECTED`, `LOGOUT`, `LOGOUT_ALL_SESSIONS_REVOKED`) with automatic recursive redaction of passwords, tokens, cookies, and connection strings. |
+Security fixes are applied to the `main` branch. Older commits are not maintained.
 
----
+## Reporting a Vulnerability
 
-## 2. Production Deployment Security Checklist
+**Please do not report security vulnerabilities through public GitHub issues, pull requests, or discussions.**
 
-Before deploying to Render (Backend), Vercel (Frontend), and Neon (PostgreSQL):
+Report privately through the repository's **Security → Report a vulnerability** flow (GitHub private vulnerability reporting), if it is enabled for this repository.
 
-1. **Set `NODE_ENV="production"`**: Enables `trust proxy = 1`, `Secure; SameSite=None` cookies, and production error sanitization.
-2. **Generate Cryptographic Secrets**: Generate distinct, random secrets (`>= 32` characters, e.g., `openssl rand -hex 32`) for `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, and `COOKIE_SECRET`.
-3. **Configure Explicit `FRONTEND_URL`**: Set `FRONTEND_URL` to the exact HTTPS Vercel origin (never `*`).
-4. **Enforce Neon SSL**: Use `?sslmode=require` or `?sslmode=verify-full` in `DATABASE_URL`.
-5. **Run Database Migrations**: Execute `npm run migrate:up` against the target database to apply `001_initial_schema.up.sql` and `002_auth_sessions.up.sql`.
+Please include:
+
+- A description of the issue and its potential impact
+- Steps to reproduce, or a proof of concept
+- The affected file(s), endpoint(s), or commit
+- Any suggested mitigation
+
+Do not include real credentials, customer data, or live OAuth client secrets in a report. If you encounter a secret, report its location and rotate it rather than sharing its value.
+
+## Response
+
+Reports are reviewed as time allows. Valid issues will be acknowledged, fixed on `main`, and disclosed once a fix is available.
+
+## Scope
+
+In scope: the backend API (`backend/`), the storefront and admin frontend (`frontend/`), the Vercel proxy (`api/`), database migrations (`database/`), and the configuration in this repository.
+
+Out of scope: third-party services (Google, Neon, Render, Vercel, Cloudinary) themselves, and findings that depend on a misconfigured deployment (for example, a weak `JWT_ACCESS_SECRET` set by the operator).
+
+## Security Documentation
+
+- [Security architecture and controls](docs/SECURITY_ARCHITECTURE.md)
+- [Security baseline (headers, CORS, rate limiting, secret handling)](docs/security-baseline.md)
+- [Authentication and identity (Google-only customer sign-in)](docs/AUTHENTICATION.md)
+- [Admin authorization and audit trail](docs/ADMIN_SECURITY.md)

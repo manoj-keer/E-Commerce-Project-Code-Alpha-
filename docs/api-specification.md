@@ -38,7 +38,7 @@
 
 ---
 
-## 2. Operational & Health Endpoints (Implemented in Prompt 02)
+## 2. Operational & Health Endpoints
 
 | Method | Path | Auth | Description |
 | :--- | :--- | :--- | :--- |
@@ -47,40 +47,6 @@
 
 ---
 
-## 3. Versioned Business API Plan (`/api/v1/*` — Upcoming Phases)
+---
 
-### 3.1 Authentication (`/api/v1/auth`)
-- `POST /api/v1/auth/register` — Register a new customer account (Argon2id hashing).
-- `POST /api/v1/auth/login` — Authenticate and issue HttpOnly access/refresh cookies.
-- `POST /api/v1/auth/refresh` — Rotate refresh token and issue new access token cookie.
-- `POST /api/v1/auth/logout` — Revoke session and clear authentication cookies.
-- `GET /api/v1/auth/me` — Retrieve authenticated user profile (`CUSTOMER` / `ADMIN`).
-
-### 3.2 Products & Categories (`/api/v1/products`, `/api/v1/categories`)
-- `GET /api/v1/categories` — List categories.
-- `GET /api/v1/products` — Paginated catalog search with category, price range, availability filters, and sorting.
-- `GET /api/v1/products/:slug` — Detailed product view including aggregated rating and stock availability.
-
-### 3.3 Shopping Cart & Wishlist (`/api/v1/cart`, `/api/v1/wishlist`)
-- `GET /api/v1/cart` — Retrieve current user's cart items and calculated totals.
-- `POST /api/v1/cart/items` — Add product or update quantity (validated against stock).
-- `PATCH /api/v1/cart/items/:productId` — Modify item quantity.
-- `DELETE /api/v1/cart/items/:productId` — Remove item from cart.
-- `GET /api/v1/wishlist` / `POST /api/v1/wishlist/:productId` / `DELETE /api/v1/wishlist/:productId` — Manage wishlist.
-
-### 3.4 Checkout, Coupons & Orders (`/api/v1/orders`, `/api/v1/coupons`)
-- `POST /api/v1/coupons/validate` — Validate a coupon code against current cart subtotal.
-- `POST /api/v1/orders` — Execute transactional checkout with stock lock and price snapshots.
-- `GET /api/v1/orders` — Paginated order history for the authenticated customer.
-- `GET /api/v1/orders/:id` — Order detail (enforces ownership or `ADMIN` role).
-
-### 3.5 Product Reviews (`/api/v1/products/:productId/reviews`)
-- `GET /api/v1/products/:productId/reviews` — Paginated product reviews.
-- `POST /api/v1/products/:productId/reviews` — Submit or update verified customer review (`rating` 1–5).
-
-### 3.6 Admin Dashboard & Analytics (`/api/v1/admin/*` — `ADMIN` Role Only)
-- `POST /api/v1/admin/products` / `PATCH /api/v1/admin/products/:id` / `DELETE /api/v1/admin/products/:id` — Catalog & inventory management.
-- `POST /api/v1/admin/uploads` — Server-side Cloudinary image upload.
-- `GET /api/v1/admin/orders` / `PATCH /api/v1/admin/orders/:id/status` — Order fulfillment management.
-- `POST /api/v1/admin/coupons` / `PATCH /api/v1/admin/coupons/:id` — Coupon lifecycle management.
-- `GET /api/v1/admin/analytics/summary` — Revenue, order volume, and low-stock reporting.
+Business endpoints (catalog, cart, wishlist, checkout, orders, reviews, coupons, admin) are documented in [`API_DOCUMENTATION.md`](API_DOCUMENTATION.md) and [`ADMIN_API.md`](ADMIN_API.md). The API is mounted under `/api` (there is no `/api/v1` prefix).

@@ -2,7 +2,7 @@
 
 ## 1. Architectural Overview
 
-The Shopping Cart and Wishlist module (`PROMPT 06`) is built inside the modular monolith backend (`backend/src/`) with strict separation of concerns, integer-cent currency calculations, and server-side ownership enforcement:
+The Shopping Cart and Wishlist module is built inside the modular monolith backend (`backend/src/`) with strict separation of concerns, integer-cent currency calculations, and server-side ownership enforcement:
 
 | Layer | File | Responsibility |
 |---|---|---|

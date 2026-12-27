@@ -1,4 +1,4 @@
-# Business Analytics & Dashboard Metric Definitions (`ANALYTICS_METRICS.md`)
+# Business Analytics & Dashboard Metric Definitions
 
 All metrics in the CodeAlpha E-Commerce Admin Dashboard and Analytics API are derived directly from PostgreSQL aggregate queries using integer-cent precision (`NUMERIC(12, 2)`). No hardcoded or synthetic values are returned.
 

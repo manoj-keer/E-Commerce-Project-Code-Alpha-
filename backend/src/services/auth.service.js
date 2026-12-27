@@ -405,9 +405,123 @@ export function createAuthService({ env, authRepository }) {
     return { revokedSessionsCount };
   }
 
+  /**
+   * Resolves a verified Google identity to a local account and issues a session.
+   *
+   * Account rules (no insecure linking):
+   *   - Returning user: `google_sub` match → sign in (must be active).
+   *   - First-time user: no account with this email → create Google-only CUSTOMER.
+   *   - Email already in use by a password or non-Google account → rejected (409),
+   *     never auto-linked, to prevent account takeover via pre-registered emails.
+   *   - Concurrent duplicate creation → re-read by `google_sub` and sign in once.
+   */
+  async function signInWithGoogle({ identity, userAgent, ipAddress, requestId }) {
+    if (!identity?.emailVerified) {
+      logger.warn('SECURITY_EVENT: GOOGLE_LOGIN_REJECTED_UNVERIFIED_EMAIL', { requestId });
+      throw new AppError('Your Google email address must be verified to sign in', 403, {
+        code: 'GOOGLE_EMAIL_NOT_VERIFIED'
+      });
+    }
+
+    const normalizedEmail = normalizeEmail(identity.email);
+    let userRow = await authRepository.findUserByGoogleSub(identity.sub);
+
+    if (!userRow) {
+      const existingByEmail = await authRepository.findUserByEmail(normalizedEmail);
+      if (existingByEmail) {
+        logger.warn('SECURITY_EVENT: GOOGLE_LOGIN_BLOCKED_UNLINKED_EMAIL', {
+          requestId,
+          userId: existingByEmail.id
+        });
+        throw new AppError(
+          'An account with this email already exists and cannot be linked to Google automatically. Please contact support.',
+          409,
+          { code: 'ACCOUNT_LINK_REQUIRED' }
+        );
+      }
+
+      const fullName = (identity.fullName || '').trim() || normalizedEmail.split('@')[0];
+      const { rawToken, tokenHash } = generateOpaqueRefreshToken();
+      const tokenFamilyId = crypto.randomUUID();
+      try {
+        const created = await authRepository.createGoogleUserAndSession({
+          fullName: fullName.slice(0, 120),
+          email: normalizedEmail,
+          googleSub: identity.sub,
+          refreshTokenHash: tokenHash,
+          tokenFamilyId,
+          expiresAt: computeRefreshExpiryDate(env),
+          userAgent: sanitizeUserAgent(userAgent),
+          ipAddress: sanitizeIpAddress(ipAddress)
+        });
+
+        logger.info('SECURITY_EVENT: GOOGLE_USER_REGISTERED', {
+          requestId,
+          userId: created.user.id,
+          sessionId: created.session.id,
+          tokenFamilyId
+        });
+
+        return {
+          user: formatSafeUser(created.user),
+          accessToken: signAccessToken(
+            { userId: created.user.id, sessionId: created.session.id },
+            env
+          ),
+          refreshToken: rawToken
+        };
+      } catch (err) {
+        if (err?.code !== 'GOOGLE_ACCOUNT_CONFLICT') {
+          throw err;
+        }
+        // Concurrent first sign-in won the race: re-read and continue as returning user.
+        userRow = await authRepository.findUserByGoogleSub(identity.sub);
+        if (!userRow) {
+          throw err;
+        }
+      }
+    }
+
+    if (!userRow.is_active) {
+      logger.warn('SECURITY_EVENT: GOOGLE_LOGIN_REJECTED_INACTIVE_ACCOUNT', {
+        requestId,
+        userId: userRow.id
+      });
+      throw new AppError('Account is inactive or suspended', 403, {
+        code: 'ACCOUNT_INACTIVE'
+      });
+    }
+
+    const { rawToken, tokenHash } = generateOpaqueRefreshToken();
+    const tokenFamilyId = crypto.randomUUID();
+    const session = await authRepository.createSession({
+      userId: userRow.id,
+      refreshTokenHash: tokenHash,
+      tokenFamilyId,
+      expiresAt: computeRefreshExpiryDate(env),
+      userAgent: sanitizeUserAgent(userAgent),
+      ipAddress: sanitizeIpAddress(ipAddress)
+    });
+
+    logger.info('SECURITY_EVENT: GOOGLE_LOGIN_SUCCESS', {
+      requestId,
+      userId: userRow.id,
+      role: userRow.role,
+      sessionId: session.id,
+      tokenFamilyId
+    });
+
+    return {
+      user: formatSafeUser(userRow),
+      accessToken: signAccessToken({ userId: userRow.id, sessionId: session.id }, env),
+      refreshToken: rawToken
+    };
+  }
+
   return {
     registerCustomer,
     loginCustomer,
+    signInWithGoogle,
     refreshSession,
     logoutCurrentSession,
     logoutAllSessions,

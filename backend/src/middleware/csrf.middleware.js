@@ -7,6 +7,7 @@ import {
   setCsrfCookie
 } from '../utils/cookies.js';
 import { logger } from '../utils/logger.js';
+import { isSameOriginRequest } from '../utils/same-origin.js';
 import { generateCsrfTokenPair, verifyCsrfTokenPair } from '../utils/tokens.js';
 
 const UNSAFE_HTTP_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -80,7 +81,7 @@ export function createCsrfMiddleware(env, options = {}) {
 
     // 1. Validate Origin / Referer against configured frontend allowlist
     const requestOrigin = extractRequestOrigin(req);
-    if (requestOrigin && !allowedOrigins.has(requestOrigin)) {
+    if (requestOrigin && !allowedOrigins.has(requestOrigin) && !isSameOriginRequest(req)) {
       logger.warn('CSRF protection blocked request from untrusted origin', {
         requestId: req.requestId,
         method: req.method,

@@ -30,6 +30,7 @@ const E2E_ENV = {
   JWT_ACCESS_SECRET: 'e2e-test-access-secret-minimum-32-chars',
   JWT_REFRESH_SECRET: 'e2e-test-refresh-secret-minimum-32-chars',
   COOKIE_SECRET: 'e2e-test-cookie-secret-minimum-32-chars',
+  PASSWORD_AUTH_ENABLED: 'true',
   JWT_ACCESS_EXPIRY: '15m',
   JWT_REFRESH_EXPIRY: '7d',
   JWT_ISSUER: 'codealpha-ecommerce-e2e',

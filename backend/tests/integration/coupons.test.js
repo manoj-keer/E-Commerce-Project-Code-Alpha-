@@ -35,6 +35,7 @@ const COUPON_ENV = {
   JWT_ACCESS_SECRET: 'coupon-test-access-secret-minimum-32-chars',
   JWT_REFRESH_SECRET: 'coupon-test-refresh-secret-minimum-32-chars',
   COOKIE_SECRET: 'coupon-test-cookie-secret-minimum-32-chars',
+  PASSWORD_AUTH_ENABLED: 'true',
   JWT_ACCESS_EXPIRY: '15m',
   JWT_REFRESH_EXPIRY: '7d',
   JWT_ISSUER: 'codealpha-ecommerce-coupon-test',

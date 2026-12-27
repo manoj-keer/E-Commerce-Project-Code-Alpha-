@@ -5,9 +5,12 @@ import { FRONTEND_CONFIG } from '../../js/config/env.js';
 import {
   clearAuthSession,
   hydrateAuthSession,
-  loginCustomer,
   logoutCustomer
 } from '../../js/services/auth.service.js';
+import {
+  consumeGoogleAuthErrorFromUrl,
+  getGoogleSignInStartUrl
+} from '../../js/services/google-auth.service.js';
 import {
   clearChildren,
   createElement,
@@ -306,123 +309,22 @@ export function renderAdminCheckingGate(gateMount) {
  * @param {Element | null} gateMount
  * @param {object} [options={}]
  * @param {function(object): Promise<void>} [options.onAuthenticated]
- * @param {function(object, object): Promise<object>} [options.loginFn]
  */
 export function renderAdminLoginGate(gateMount, options = {}) {
+  void options; // Google sign-in navigates away; no in-page callback is needed.
   if (!gateMount) return;
   clearChildren(gateMount);
   gateMount.classList.remove('hidden');
 
-  const loginFn = options.loginFn || loginCustomer;
-
-  const emailInput = createElement('input', {
-    className: 'form-input',
-    attrs: {
-      id: 'admin-login-email',
-      type: 'email',
-      required: true,
-      autocomplete: 'email',
-      placeholder: 'admin@example.com'
-    }
-  });
-
-  const passwordInput = createElement('input', {
-    className: 'form-input',
-    attrs: {
-      id: 'admin-login-password',
-      type: 'password',
-      required: true,
-      autocomplete: 'current-password',
-      placeholder: 'Enter password'
-    }
-  });
-
-  const errorEl = createElement('p', {
-    className: 'form-error-msg hidden',
-    attrs: { id: 'admin-login-error', role: 'alert' }
-  });
-
-  const submitBtn = createElement('button', {
+  // Administrators authenticate with the same Google-only flow as customers.
+  // The backend enforces ADMIN role server-side after sign-in (requireRole).
+  const googleLink = createElement('a', {
     className: 'btn-primary',
-    text: 'Sign In to Admin Console',
-    attrs: { type: 'submit', id: 'admin-login-submit' }
-  });
-
-  const form = createElement('form', {
-    className: 'form-stack',
-    attrs: { id: 'admin-login-form', novalidate: true },
-    children: [
-      createElement('div', {
-        className: 'form-field',
-        children: [
-          createElement('label', {
-            className: 'form-label',
-            text: 'Administrator Email',
-            attrs: { for: 'admin-login-email' }
-          }),
-          emailInput
-        ]
-      }),
-      createElement('div', {
-        className: 'form-field',
-        children: [
-          createElement('label', {
-            className: 'form-label',
-            text: 'Password',
-            attrs: { for: 'admin-login-password' }
-          }),
-          passwordInput
-        ]
-      }),
-      errorEl,
-      createElement('div', {
-        className: 'admin-gate-actions',
-        children: [
-          submitBtn,
-          createElement('a', {
-            className: 'btn-secondary',
-            text: 'Go to Storefront Login',
-            attrs: { href: '/' }
-          })
-        ]
-      })
-    ]
-  });
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (submitBtn.disabled) return;
-    errorEl.classList.add('hidden');
-
-    const email = String(emailInput.value || '').trim();
-    const password = String(passwordInput.value || '');
-    if (!email || !email.includes('@')) {
-      errorEl.textContent = 'Please enter a valid email address.';
-      errorEl.classList.remove('hidden');
-      return;
-    }
-    if (password.length < 8) {
-      errorEl.textContent = 'Password must be at least 8 characters.';
-      errorEl.classList.remove('hidden');
-      return;
-    }
-
-    submitBtn.disabled = true;
-    const prevLabel = submitBtn.textContent;
-    submitBtn.textContent = 'Signing in...';
-
-    try {
-      const user = await loginFn({ email, password });
-      if (typeof options.onAuthenticated === 'function') {
-        await options.onAuthenticated(user);
-      }
-    } catch (err) {
-      errorEl.textContent =
-        err?.message || 'Sign in failed. Please verify your credentials.';
-      errorEl.classList.remove('hidden');
-    } finally {
-      submitBtn.disabled = false;
-      submitBtn.textContent = prevLabel;
+    text: 'Sign In with Google',
+    attrs: {
+      id: 'admin-login-google',
+      href: getGoogleSignInStartUrl(),
+      role: 'button'
     }
   });
 
@@ -444,9 +346,19 @@ export function renderAdminLoginGate(gateMount, options = {}) {
       }),
       createElement('p', {
         className: 'admin-gate-desc',
-        text: 'Your session is not signed in. Authenticate with an active administrator account via HttpOnly session cookies or return to the customer storefront.'
+        text: 'Sign in with the Google account linked to an active administrator profile. Access is granted only by server-side role checks.'
       }),
-      form
+      createElement('div', {
+        className: 'admin-gate-actions',
+        children: [
+          googleLink,
+          createElement('a', {
+            className: 'btn-secondary',
+            text: 'Go to Storefront',
+            attrs: { href: '/' }
+          })
+        ]
+      })
     ]
   });
 
@@ -737,16 +649,19 @@ export function renderAdminChrome({ activePage, pageTitle, user, onLogout }) {
  * @param {string} options.pageTitle
  * @param {function(object): Promise<void>} options.mountPage
  * @param {function(object): Promise<object | null>} [options.hydrateSessionFn]
- * @param {function(object, object): Promise<object>} [options.loginFn]
  * @param {function(object): Promise<void>} [options.logoutFn]
  */
 export async function bootstrapAdminPage(options) {
   enforceZeroBrowserTokenStorage();
 
+  const googleAuthError = consumeGoogleAuthErrorFromUrl();
+  if (googleAuthError) {
+    showToast({ title: 'Sign-In Unavailable', message: googleAuthError, type: 'error' });
+  }
+
   const shellRoot = document.getElementById('admin-shell-root');
   const gateMount = document.getElementById('admin-gate-mount');
   const hydrateSessionFn = options.hydrateSessionFn || hydrateAuthSession;
-  const loginFn = options.loginFn || loginCustomer;
   const logoutFn = options.logoutFn || logoutCustomer;
 
   function showGate(mode, user = null, reason = '') {
@@ -766,7 +681,6 @@ export async function bootstrapAdminPage(options) {
       return;
     }
     renderAdminLoginGate(gateMount, {
-      loginFn,
       onAuthenticated: async (loggedInUser) => {
         await evaluateAndMount(loggedInUser);
       }

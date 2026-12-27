@@ -29,6 +29,7 @@ const PROFILE_ENV = {
   JWT_ACCESS_SECRET: 'profile-test-access-secret-minimum-32-chars',
   JWT_REFRESH_SECRET: 'profile-test-refresh-secret-minimum-32-chars',
   COOKIE_SECRET: 'profile-test-cookie-secret-minimum-32-chars',
+  PASSWORD_AUTH_ENABLED: 'true',
   JWT_ACCESS_EXPIRY: '15m',
   JWT_REFRESH_EXPIRY: '7d',
   JWT_ISSUER: 'codealpha-ecommerce-profile-test',

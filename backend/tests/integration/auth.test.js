@@ -17,6 +17,7 @@ const BASE_TEST_ENV = validateEnv({
   JWT_ACCESS_SECRET: 'auth_test_access_secret_key_with_at_least_32_characters_01',
   JWT_REFRESH_SECRET: 'auth_test_refresh_secret_key_with_at_least_32_characters_02',
   COOKIE_SECRET: 'auth_test_cookie_secret_key_with_at_least_32_characters_03',
+  PASSWORD_AUTH_ENABLED: 'true',
   ACCESS_TOKEN_TTL_SECONDS: '900',
   REFRESH_TOKEN_TTL_DAYS: '7',
   AUTH_RATE_LIMIT_WINDOW_MS: '60000',
@@ -361,7 +362,12 @@ describe('Prompt 04 — Authentication, Sessions, CSRF & RBAC Security Suite', (
   });
 
   it('9b. configures SameSite=None; Secure cookies when NODE_ENV is production', async () => {
-    const { app } = buildAuthTestSetup({ NODE_ENV: 'production' });
+    const { app } = buildAuthTestSetup({
+      NODE_ENV: 'production',
+      GOOGLE_CLIENT_ID: '123456789012-testclient.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'test-google-client-secret-value',
+      GOOGLE_REDIRECT_URI: 'https://api.example.com/api/auth/google/callback'
+    });
 
     const res = await request(app).post('/api/auth/register').send({
       fullName: 'Production User',
@@ -878,7 +884,10 @@ describe('Prompt 04 — Authentication, Sessions, CSRF & RBAC Security Suite', (
     const { app } = buildAuthTestSetup({
       NODE_ENV: 'production',
       COOKIE_SAME_SITE: 'lax',
-      FRONTEND_URL: 'https://shop.codealpha.dev'
+      FRONTEND_URL: 'https://shop.codealpha.dev',
+      GOOGLE_CLIENT_ID: '123456789012-testclient.apps.googleusercontent.com',
+      GOOGLE_CLIENT_SECRET: 'test-google-client-secret-value',
+      GOOGLE_REDIRECT_URI: 'https://api.example.com/api/auth/google/callback'
     });
 
     const regRes = await request(app)

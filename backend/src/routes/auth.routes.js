@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import { createAuthController } from '../controllers/auth.controller.js';
+import { createGoogleAuthController } from '../controllers/google-auth.controller.js';
+import { AppError } from '../utils/app-error.js';
 import { createAuthRateLimiter } from '../middleware/auth-rate-limit.middleware.js';
 import { createAuthMiddleware } from '../middleware/auth.middleware.js';
 import { createCsrfMiddleware } from '../middleware/csrf.middleware.js';
@@ -34,10 +36,28 @@ import {
  * @param {object} [dependencies.rateLimitStore] - shared rate-limit store (defaults to in-memory)
  * @returns {import('express').Router}
  */
-export function createAuthRouter({ env, authRepository, rateLimitStore }) {
+export function createAuthRouter({ env, authRepository, rateLimitStore, googleOAuthService }) {
   const router = Router();
   const authController = createAuthController({ env, authRepository });
+  const googleController = createGoogleAuthController({
+    env,
+    authRepository,
+    googleOAuthService
+  });
   const { requireAuth } = createAuthMiddleware({ env, authRepository });
+
+  // Customers sign in exclusively with Google. Legacy email/password endpoints
+  // stay disabled unless PASSWORD_AUTH_ENABLED=true (never in production by default).
+  const requirePasswordAuthEnabled = (req, res, next) => {
+    if (!env.PASSWORD_AUTH_ENABLED) {
+      return next(
+        new AppError('Email and password sign-in is disabled. Continue with Google.', 403, {
+          code: 'PASSWORD_AUTH_DISABLED'
+        })
+      );
+    }
+    return next();
+  };
 
   const authRateLimiter = createAuthRateLimiter({
     windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
@@ -54,6 +74,14 @@ export function createAuthRouter({ env, authRepository, rateLimitStore }) {
   router.get('/session', authController.getSession);
   router.get('/me', requireAuth, authController.getMe);
 
+  // Google Sign-In (Authorization Code Flow + PKCE S256, state + nonce)
+  router.get('/google/start', googleController.start);
+  router.get(
+    '/google/callback',
+    authRateLimiter,
+    googleController.callback
+  );
+
   // Customer profile & password management
   router.get('/profile', requireAuth, authController.getProfile);
 
@@ -66,6 +94,7 @@ export function createAuthRouter({ env, authRepository, rateLimitStore }) {
 
   router.post(
     '/password',
+    requirePasswordAuthEnabled,
     requireAuth,
     authRateLimiter,
     validateBody(changePasswordSchema),
@@ -74,6 +103,7 @@ export function createAuthRouter({ env, authRepository, rateLimitStore }) {
 
   router.post(
     '/register',
+    requirePasswordAuthEnabled,
     authRateLimiter,
     validateBody(registerSchema),
     authController.register
@@ -81,6 +111,7 @@ export function createAuthRouter({ env, authRepository, rateLimitStore }) {
 
   router.post(
     '/login',
+    requirePasswordAuthEnabled,
     authRateLimiter,
     validateBody(loginSchema),
     authController.login
@@ -102,5 +133,28 @@ export function createAuthRouter({ env, authRepository, rateLimitStore }) {
     authController.logoutAll
   );
 
+  return router;
+}
+
+/**
+ * Serves the Google redirect URI `/auth/callback` (registered in Google Cloud Console
+ * as an alternative to `/api/auth/google/callback`). Mounted at `/auth` by app.js.
+ *
+ * @returns {import('express').Router}
+ */
+export function createGoogleCallbackAliasRouter({ env, authRepository, rateLimitStore, googleOAuthService }) {
+  const router = Router();
+  const googleController = createGoogleAuthController({
+    env,
+    authRepository,
+    googleOAuthService
+  });
+  const authRateLimiter = createAuthRateLimiter({
+    windowMs: env.AUTH_RATE_LIMIT_WINDOW_MS,
+    maxAttempts: env.AUTH_RATE_LIMIT_MAX_ATTEMPTS,
+    store: rateLimitStore,
+    scope: 'auth'
+  });
+  router.get('/callback', authRateLimiter, googleController.callback);
   return router;
 }

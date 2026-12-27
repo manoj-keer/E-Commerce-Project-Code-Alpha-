@@ -367,8 +367,92 @@ export function createPgAuthRepository(pool) {
     return (result.rowCount || 0) > 0;
   }
 
+  /**
+   * Finds a user by Google's stable OIDC subject (`sub`). Uses safe columns only.
+   */
+  async function findUserByGoogleSub(googleSub) {
+    const result = await pool.query(
+      `SELECT ${SAFE_USER_COLUMNS}
+       FROM users
+       WHERE google_sub = $1
+       LIMIT 1`,
+      [googleSub]
+    );
+    return result.rows[0] || null;
+  }
+
+  /**
+   * Finds a user by normalized email using safe columns only (no password hash).
+   * Used to detect existing accounts before any Google sign-in linkage decision.
+   */
+  async function findUserByEmail(normalizedEmail) {
+    const result = await pool.query(
+      `SELECT ${SAFE_USER_COLUMNS}, google_sub, (password_hash IS NOT NULL) AS has_password
+       FROM users
+       WHERE email = $1
+       LIMIT 1`,
+      [normalizedEmail]
+    );
+    return result.rows[0] || null;
+  }
+
+  /**
+   * Atomically creates a Google-only customer account plus its first session.
+   * Unique violations (duplicate sub or email) surface as 409 so the caller can
+   * re-read and decide without creating duplicates.
+   */
+  async function createGoogleUserAndSession({
+    fullName,
+    email,
+    googleSub,
+    refreshTokenHash,
+    tokenFamilyId,
+    expiresAt,
+    userAgent,
+    ipAddress
+  }) {
+    return withTransaction(pool, async (client) => {
+      let userRow;
+      try {
+        const userInsert = await client.query(
+          `INSERT INTO users (full_name, email, password_hash, google_sub, role)
+           VALUES ($1, $2, NULL, $3, 'CUSTOMER')
+           RETURNING ${SAFE_USER_COLUMNS}`,
+          [fullName, email, googleSub]
+        );
+        userRow = userInsert.rows[0];
+      } catch (err) {
+        if (err?.code === '23505') {
+          throw new AppError('Google account could not be created; please retry sign-in', 409, {
+            code: 'GOOGLE_ACCOUNT_CONFLICT'
+          });
+        }
+        throw err;
+      }
+
+      const sessionInsert = await client.query(
+        `INSERT INTO auth_sessions (
+           user_id,
+           refresh_token_hash,
+           token_family_id,
+           expires_at,
+           user_agent,
+           ip_address
+         )
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, user_id, token_family_id, created_at, expires_at`,
+        [userRow.id, refreshTokenHash, tokenFamilyId, expiresAt, userAgent, ipAddress]
+      );
+
+      return { user: userRow, session: sessionInsert.rows[0] };
+    });
+  }
+
   return {
     findUserByEmailWithHash,
+    findUserByEmail,
+    findUserByGoogleSub,
+    createGoogleUserAndSession,
     findUserById,
     findSessionById,
     createUserAndInitialSession,

@@ -32,6 +32,7 @@ const TEST_ENV = {
   JWT_ACCESS_SECRET: 'ledger-test-access-secret-minimum-32-chars',
   JWT_REFRESH_SECRET: 'ledger-test-refresh-secret-minimum-32-chars',
   COOKIE_SECRET: 'ledger-test-cookie-secret-minimum-32-chars',
+  PASSWORD_AUTH_ENABLED: 'true',
   JWT_ACCESS_EXPIRY: '15m',
   JWT_REFRESH_EXPIRY: '7d',
   JWT_ISSUER: 'codealpha-ecommerce-ledger-test',

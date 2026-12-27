@@ -1,6 +1,7 @@
 import cors from 'cors';
 import helmet from 'helmet';
 import { AppError } from '../utils/app-error.js';
+import { isSameOriginRequest } from '../utils/same-origin.js';
 
 /**
  * Maximum request body payload size to prevent memory exhaustion / flooding.
@@ -92,7 +93,7 @@ export function createHelmetMiddleware(env) {
 export function createCorsMiddleware(env) {
   const allowedOrigins = parseAllowedOrigins(env.FRONTEND_URL);
 
-  return cors({
+  const corsHandler = cors({
     origin(requestOrigin, callback) {
       // Allow same-origin, server-to-server, or health probe requests without an Origin header
       if (!requestOrigin) {
@@ -134,4 +135,12 @@ export function createCorsMiddleware(env) {
     maxAge: 600,
     optionsSuccessStatus: 204
   });
+
+  // Same-origin requests (storefront assets, API calls from the served site) need no CORS.
+  return function sameOriginAwareCors(req, res, next) {
+    if (isSameOriginRequest(req)) {
+      return next();
+    }
+    return corsHandler(req, res, next);
+  };
 }

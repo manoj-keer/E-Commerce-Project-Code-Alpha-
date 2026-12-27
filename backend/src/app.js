@@ -27,7 +27,7 @@ import { createPgOrderRepository } from './models/order.model.js';
 import { createPgReviewRepository } from './models/review.model.js';
 import { createAddressRouter } from './routes/address.routes.js';
 import { createAdminRouter } from './routes/admin.routes.js';
-import { createAuthRouter } from './routes/auth.routes.js';
+import { createAuthRouter, createGoogleCallbackAliasRouter } from './routes/auth.routes.js';
 import { createCartWishlistRouter } from './routes/cart-wishlist.routes.js';
 import { createCatalogRouter } from './routes/catalog.routes.js';
 import { createCouponRouter } from './routes/coupon.routes.js';
@@ -203,7 +203,23 @@ export function createApp(options = {}) {
   // 9. Mount authentication and identity router (/api/auth/*)
   app.use(
     '/api/auth',
-    createAuthRouter({ env: activeEnv, authRepository, rateLimitStore })
+    createAuthRouter({
+      env: activeEnv,
+      authRepository,
+      rateLimitStore,
+      googleOAuthService: options.googleOAuthService
+    })
+  );
+
+  // Google OAuth redirect URI alias (`/auth/callback`) registered in Google Cloud Console
+  app.use(
+    '/auth',
+    createGoogleCallbackAliasRouter({
+      env: activeEnv,
+      authRepository,
+      rateLimitStore,
+      googleOAuthService: options.googleOAuthService
+    })
   );
 
   // 10. Mount product catalog, category, image, and inventory router (/api/*)

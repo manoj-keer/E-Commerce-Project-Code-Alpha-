@@ -25,6 +25,14 @@ services:
         generateValue: true
       - key: COOKIE_SAME_SITE
         value: lax
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: PASSWORD_AUTH_ENABLED
+        value: "false"
       - key: ACCESS_TOKEN_TTL_SECONDS
         value: "900"
       - key: REFRESH_TOKEN_TTL_DAYS
